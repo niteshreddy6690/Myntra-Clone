@@ -1,19 +1,61 @@
 const cartService = require("../services/cartServices");
 const Product = require("../models/Product");
+const Order = require("../models/Order");
+const ApiError = require("../utils/ApiError");
+const inventory = require("../services/inventoryServices");
+const checkoutService = require("../services/checkoutServices");
+const couponService = require("../services/couponServices");
+const { createRateLimiter } = require("../utils/rateLimit");
+
+const couponAttemptAllowed = createRateLimiter({ windowMs: 60 * 1000, max: 10 });
+
+// Server-calculated prices for an active cart, aligned to cart lines by item id.
+const quotedCart = async (cart, userId) => {
+  const quote = await checkoutService.buildQuote(cart, { userId });
+  return {
+    ...checkoutService.priceSummary({ ...quote, coupon: quote.coupon }),
+    lines: quote.items.map((item, index) => ({
+      itemId: cart.items[index]._id,
+      price: item.lineTotalMinor / 100 + item.couponDiscountMinor / 100,
+      unitPrice: item.payablePrice,
+    })),
+  };
+};
+
+const assertEditable = (cart) => {
+  if (cart && cart.status === "checkout") {
+    throw new ApiError(409, "Your cart is locked for payment. Resume checkout to complete it");
+  }
+};
 
 const addItemToCart = async (req, res) => {
   const userId = req.user.id;
 
-  const { productId, size, quantity = 1, gId } = req.body;
+  const { productId, size: requestedSize, quantity = 1, gId, variantId } = req.body;
+  let size = requestedSize;
 
   try {
     let cart = await cartService.cart(userId);
+    assertEditable(cart);
     let productDetails = await Product.findById(productId);
     if (!productDetails) {
       return res.status(500).json({
         type: "Not Found",
         msg: "Invalid request",
       });
+    }
+    // With variant inventory on, the selected size resolves to an exact purchasable variant.
+    let variant = null;
+    if (inventory.variantsEnforced()) {
+      variant = await inventory.resolveVariant({
+        productId, variantId, size, color: productDetails.color,
+      });
+      if (variant) {
+        size = variant.size;
+        if (quantity > 0 && inventory.available(variant) < quantity) {
+          throw new ApiError(409, "This size is out of stock");
+        }
+      }
     }
     //--If Cart Exists ----
     if (cart) {
@@ -48,6 +90,7 @@ const addItemToCart = async (req, res) => {
             productId: productId,
             quantity: quantity,
             size: size,
+            variantId: variant ? variant._id : undefined,
           });
         }
       }
@@ -57,6 +100,7 @@ const addItemToCart = async (req, res) => {
           productId: productId,
           quantity: quantity,
           size: size,
+          variantId: variant ? variant._id : undefined,
         });
       }
       //----if quantity of price is 0 throw the error -------
@@ -78,6 +122,7 @@ const addItemToCart = async (req, res) => {
             productId: productId,
             quantity: quantity,
             size: size,
+            variantId: variant ? variant._id : undefined,
           },
         ],
       };
@@ -86,6 +131,12 @@ const addItemToCart = async (req, res) => {
       res.json(data);
     }
   } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ message: err.message });
+    }
+    if (err.name === "VersionError") {
+      return res.status(409).json({ message: "Cart changed or is locked for payment. Please refresh" });
+    }
     res.status(400).json({
       type: "Invalid",
       msg: "Something Went Wrong",
@@ -103,24 +154,35 @@ const getCart = async (req, res) => {
         msg: "No active Cart found for the user",
       });
     }
-    const totalMRP = cart.items.reduce((preValue, currentValue) => {
-      return Math.round(
-        preValue + currentValue?.productId?.mrp * currentValue?.quantity
-      );
-    }, 0);
-    let actualTotal = cart.items.reduce((preValue, currentValue) => {
-      return Math.round(
-        preValue + currentValue.productId.price * currentValue.quantity
-      );
-    }, 0);
-    const discountedMRP = Math.round(actualTotal - totalMRP);
-    res.status(200).json({ cart, totalMRP, actualTotal, discountedMRP });
+    if (cart.status === "checkout") {
+      const checkout = await Order.findOne({ checkoutCartId: cart._id, user: userId });
+      if (!checkout) throw new ApiError(409, "Checkout needs reconciliation");
+      // A locked bag shows the prices saved at checkout, never fresh catalog prices.
+      return res.status(200).json({
+        cart,
+        ...checkoutService.orderPriceSummary(checkout),
+        lines: checkout.items.map((item, index) => ({
+          itemId: cart.items[index] && cart.items[index]._id,
+          price: item.lineTotalMinor !== undefined
+            ? (item.lineTotalMinor + (item.couponDiscountMinor || 0)) / 100
+            : item.payablePrice * item.purchasedQty,
+          unitPrice: item.payablePrice,
+        })),
+        checkoutAddressId: checkout.addressId,
+        checkoutAddress: checkout.addressSnapshot,
+      });
+    }
+    try {
+      return res.status(200).json({ cart, ...(await quotedCart(cart, userId)) });
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      // Show the bag anyway, with the reason it cannot be checked out yet.
+      return res.status(200).json({
+        cart, totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0, quoteError: err.message,
+      });
+    }
   } catch (err) {
-    res.status(400).json({
-      type: "Invalid",
-      msg: "Something Went Wrong",
-      err: err,
-    });
+    return sendError(res, err, "Cart retrieval failed:");
   }
 };
 
@@ -149,6 +211,8 @@ const deleteItemInCart = async (req, res) => {
   const { productId } = req.body;
   let cart = await cartService.cart(userId);
   try {
+    assertEditable(cart);
+    if (!cart) return res.status(404).json({ message: "Cart not found" });
     const itemIndex = cart.items.findIndex((item) => item.id == productId);
     var deletedProduct;
     if (itemIndex >= 0) {
@@ -160,7 +224,11 @@ const deleteItemInCart = async (req, res) => {
       }
     } else {
     }
-  } catch (err) {}
+  } catch (err) {
+    console.error("Cart deletion failed:", err.name);
+    return res.status(err.statusCode || (err.name === "VersionError" ? 409 : 500))
+      .json({ message: err.statusCode ? err.message : "Unable to update cart. Please refresh" });
+  }
 
   res.status(200).json({ deletedProduct });
 };
@@ -171,6 +239,8 @@ const updateCartItemSizeAndQuantity = async (req, res) => {
   var cart = await cartService.cart(userId);
 
   try {
+    assertEditable(cart);
+    if (!cart) return res.status(404).json({ message: "Cart not found" });
     if (cart) {
       const CartProductItemIndex = cart.items.findIndex(
         (item) => item.id == productGId
@@ -201,10 +271,61 @@ const updateCartItemSizeAndQuantity = async (req, res) => {
       let data = await cart.save();
       res.status(200).json({ data });
     }
-  } catch (error) {}
+  } catch (error) {
+    console.error("Cart update failed:", error.name);
+    return res.status(error.statusCode || (error.name === "VersionError" ? 409 : 500))
+      .json({ message: error.statusCode ? error.message : "Unable to update cart. Please refresh" });
+  }
+};
+
+const sendError = (res, err, fallback) => {
+  if (err.statusCode) return res.status(err.statusCode).json({ message: err.message });
+  if (err.name === "VersionError") {
+    return res.status(409).json({ message: "Your bag changed. Please refresh and try again" });
+  }
+  console.error(fallback, err.name);
+  return res.status(500).json({ message: "Something went wrong. Please try again" });
+};
+
+const applyCoupon = async (req, res) => {
+  const userId = req.user.id;
+  try {
+    if (!couponAttemptAllowed(String(userId))) {
+      throw new ApiError(429, "Too many coupon attempts. Please wait a minute");
+    }
+    const code = couponService.normalizeCode(req.body && req.body.code);
+    const cart = await cartService.cart(userId);
+    if (!cart || !cart.items.length) throw new ApiError(400, "Add items to your bag first");
+    assertEditable(cart);
+    cart.couponCode = code;
+    const summary = await quotedCart(cart, userId);
+    if (!summary.coupon || !summary.coupon.applied) {
+      throw new ApiError(400, summary.coupon ? summary.coupon.message : "This coupon is not valid");
+    }
+    await cart.save();
+    return res.status(200).json({ cart, ...summary });
+  } catch (err) {
+    return sendError(res, err, "Coupon apply failed:");
+  }
+};
+
+const removeCoupon = async (req, res) => {
+  const userId = req.user.id;
+  try {
+    const cart = await cartService.cart(userId);
+    if (!cart) throw new ApiError(404, "Cart not found");
+    assertEditable(cart);
+    cart.couponCode = undefined;
+    await cart.save();
+    return res.status(200).json({ cart, ...(await quotedCart(cart, userId)) });
+  } catch (err) {
+    return sendError(res, err, "Coupon removal failed:");
+  }
 };
 
 module.exports = {
+  applyCoupon,
+  removeCoupon,
   addItemToCart,
   updateCartItemSizeAndQuantity,
   deleteItemInCart,

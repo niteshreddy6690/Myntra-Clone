@@ -6,12 +6,13 @@ const productController = require("../controllers/productController");
 const { roles } = require("../utils/Constants");
 const { authorize } = require("../middleware/verifyToken");
 const stringSimilarity = require("string-similarity");
+const catchAsync = require("../utils/catchAsync");
 
 // GET All Products
 // GET Category Products
 // GET New Product
 
-router.get("/:combineCategory", async (req, res) => {
+router.get("/:combineCategory", catchAsync(async (req, res) => {
   const { brand, gender, sort, colors, price, discount, rawQuery } = req.query;
   const { combineCategory } = req.params;
   var page = parseInt(req.query.p) - 1 || 0;
@@ -331,7 +332,7 @@ router.get("/:combineCategory", async (req, res) => {
   } catch (err) {
     res.status(500).json(err);
   }
-});
+}));
 
 //Get Product Id
 router.get("/find/:id", productController?.getProductId);
@@ -403,7 +404,7 @@ router.post("/", authorize(roles.admin), async (req, res) => {
 });
 
 // UPDATE PRODUCT
-router.put("/:id", productController.updateProductByProductId);
+router.put("/:id", authorize(roles.admin), productController.updateProductByProductId);
 
 // delete Product
 router.delete(

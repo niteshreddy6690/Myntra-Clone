@@ -6,7 +6,6 @@ import {
   BrowserRouter as Router,
   Route,
   Routes,
-  Redirect,
 } from "react-router-dom";
 import UserList from "./pages/userList/UserList";
 import User from "./pages/user/User";
@@ -17,6 +16,9 @@ import NewProduct from "./pages/newProduct/NewProduct";
 import Login from "./pages/login/Login";
 import VerifyOtp from "./pages/login/VerifyOtp";
 import CreateCategory from "./pages/CreateCategory/CreateCategory.jsx";
+import {
+  Inventory, Promotions, Coupons, Orders, Returns, Refunds,
+} from "./pages/commerce/Commerce";
 import { useSelector } from "react-redux";
 
 function App() {
@@ -43,6 +45,12 @@ function App() {
                 <Route path="/product/:productId" element={<Product />} />
                 <Route path="/newproduct" element={<NewProduct />} />
                 <Route path="/category" element={<CreateCategory />} />
+                <Route path="/inventory" element={<Inventory />} />
+                <Route path="/orders" element={<Orders />} />
+                <Route path="/returns" element={<Returns />} />
+                <Route path="/refunds" element={<Refunds />} />
+                <Route path="/promotions" element={<Promotions />} />
+                <Route path="/coupons" element={<Coupons />} />
               </Routes>
             </div>
           </div>

@@ -310,6 +310,9 @@ const Checkout = () => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [editedAddress, setEditedAddress] = useState({});
   const [currentAddr, setCurrentAddr] = useState(0);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [pendingPayment, setPendingPayment] = useState(null);
 
   const [prices, setPrices] = useState({
     actualTotal: 0,
@@ -336,6 +339,8 @@ const Checkout = () => {
         actualTotal: cartItems?.actualTotal,
         totalMRP: cartItems?.totalMRP,
         discountedMRP: cartItems?.discountedMRP,
+        couponDiscount: cartItems?.couponDiscount,
+        coupon: cartItems?.coupon,
       });
     }
   }, [cartItems]);
@@ -357,21 +362,9 @@ const Checkout = () => {
   };
 
   useEffect(() => {
-    setSelectedAddress(defaultAddr ? defaultAddr[0]?._id : null);
-  }, [defaultAddr]);
-
-  const orderItems = useMemo(
-    () =>
-      cartItems?.cart?.items?.map((item) => {
-        return {
-          productId: item?.productId._id,
-          payablePrice: item?.productId.price,
-          purchasedQty: item?.quantity,
-          selectedSize: item?.size,
-        };
-      }),
-    [cartItems]
-  );
+    setSelectedAddress(cartItems?.checkoutAddressId ||
+      (defaultAddr ? defaultAddr[0]?._id : null));
+  }, [defaultAddr, cartItems?.checkoutAddressId]);
 
   function loadScript(src) {
     return new Promise((resolve) => {
@@ -387,69 +380,75 @@ const Checkout = () => {
     });
   }
 
+  const showPaymentError = (error) => {
+    setPaymentError(error.response?.data?.message ||
+      "Unable to complete checkout. Please retry; do not pay again if money was deducted.");
+  };
+
+  const verifyPayment = async (response) => {
+    setPaymentBusy(true);
+    setPaymentError("");
+    try {
+      await request.post("/payment/verify", response);
+      setPendingPayment(null);
+      dispatch(fetchCartItems());
+      navigate("/my/orders");
+    } catch (error) {
+      setPendingPayment(response);
+      showPaymentError(error);
+    } finally {
+      setPaymentBusy(false);
+    }
+  };
+
   async function displayRazorpay() {
-    const res = await loadScript(
-      "https://checkout.razorpay.com/v1/checkout.js"
-    );
-
-    if (!res) {
-      alert("Razorpay SDK failed to load. Are you online?");
+    if (paymentBusy) return;
+    if (pendingPayment) {
+      await verifyPayment(pendingPayment);
       return;
     }
-
-    const result = await request.post("/payment/orders", {
-      amount: prices.totalMRP,
-    });
-
-    if (!result) {
-      alert("Server error. Are you online?");
+    if (!selectedAddress) {
+      setPaymentError("Select a delivery address before continuing.");
       return;
     }
-
-    const { amount, id: order_id, currency } = result.data.data;
-
-    const options = {
-      key: process.env.REACT_APP_RAZORPAYKEY, // Enter the Key ID generated from the Dashboard
-      amount: amount,
-      currency: currency,
-      name: "Myntra Clone",
-      description: "Test Transaction",
-      order_id: order_id,
-      prefill: {
+    setPaymentBusy(true);
+    setPaymentError("");
+    try {
+      const loaded = await loadScript("https://checkout.razorpay.com/v1/checkout.js");
+      if (!loaded) throw new Error("Razorpay SDK failed to load");
+      const result = await request.post("/payment/orders", { addressId: selectedAddress });
+      if (result.data.paymentStatus === "completed") {
+        dispatch(fetchCartItems());
+        navigate("/my/orders");
+        return;
+      }
+      setPrices(result.data.prices);
+      dispatch(fetchCartItems());
+      const { amount, id: orderId, currency } = result.data.data;
+      const paymentObject = new window.Razorpay({
+        key: result.data.keyId,
+        amount,
+        currency,
         name: "Myntra Clone",
-        email: "myntraClone@example.com",
-        contact: "9999999999",
-      },
-      handler: async function (response) {
-        const data = {
-          orderCreationId: order_id,
-          razorpay_payment_id: response.razorpay_payment_id,
-          razorpay_order_id: response.razorpay_order_id,
-          razorpay_signature: response.razorpay_signature,
-        };
-
-        const result = await request.post("payment/verify", data);
-        if (result) {
-          const orderCreated = await request.post("/order/addOrder", {
-            addressId: selectedAddress,
-            totalAmount: prices?.totalMRP,
-            items: orderItems,
-            paymentStatus: "completed",
-            paymentId: result?.paymentId,
-          });
-
-          if (orderCreated) navigate("/my/orders");
-        }
-
-        // alert(result.data.msg);
-      },
-      notes: {
-        address: "Myntra Clone payments office Dummy",
-      },
-    };
-
-    const paymentObject = new window.Razorpay(options);
-    paymentObject.open();
+        description: "Order payment",
+        order_id: orderId,
+        handler: verifyPayment,
+        modal: {
+          ondismiss: () => {
+            setPaymentBusy(false);
+            setPaymentError("Payment was not confirmed. Resume checkout with the same address.");
+          },
+        },
+      });
+      paymentObject.on("payment.failed", () => {
+        setPaymentBusy(false);
+        setPaymentError("Payment failed. Resume checkout to retry.");
+      });
+      paymentObject.open();
+    } catch (error) {
+      showPaymentError(error);
+      setPaymentBusy(false);
+    }
   }
 
   const handleClick = (index) => {
@@ -748,6 +747,14 @@ const Checkout = () => {
                       : "0"}
                   </span>
                 </div>
+                {prices?.couponDiscount > 0 ? (
+                  <div className="priceDetail-base-row">
+                    <span>{`Coupon Discount (${prices?.coupon?.code})`}</span>
+                    <span className="priceDetail-base-discount">
+                      {`-₹${prices.couponDiscount}`}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="priceDetail-base-row">
                   <span>Convenience Fee</span>
                   <span className="priceDetail-base-value">
@@ -762,12 +769,24 @@ const Checkout = () => {
                   </div>
                 </div>
               </div>
-              <div
+              {cartItems?.checkoutAddress && (
+                <p>
+                  Pending payment uses the saved address: {cartItems.checkoutAddress.name},{" "}
+                  {cartItems.checkoutAddress.streetAddress}, {cartItems.checkoutAddress.pinCode}.
+                </p>
+              )}
+              {paymentError && <p role="alert">{paymentError}</p>}
+              <button
+                type="button"
                 className="addressDesktop-base-continueBtn"
                 onClick={displayRazorpay}
+                disabled={paymentBusy}
               >
-                <div className="button-base-button">Continue</div>
-              </div>
+                <div className="button-base-button">
+                  {paymentBusy ? "Processing..." : pendingPayment ? "Verify payment" :
+                    cartItems?.cart?.status === "checkout" ? "Resume checkout" : "Continue"}
+                </div>
+              </button>
             </div>
           </AddressRightSection>
           {showEditModal && (

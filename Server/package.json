@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "start": "nodemon index.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/*.test.js",
+    "check:payments": "node scripts/checkPayments.js",
+    "migrate:variants": "node scripts/migrateVariants.js",
     "build": "react-scripts build"
   },
   "keywords": [],

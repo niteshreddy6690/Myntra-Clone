@@ -2,15 +2,10 @@ const Cart = require("../models/Cart");
 const ApiError = require("../utils/ApiError");
 
 exports.cart = async (user) => {
-  try {
-    const carts = await Cart.find({ user: user, status: "active" }).populate({
-      path: "items.productId",
-      select: { __v: 0, createdAt: 0, updatedAt: 0 },
-    });
-    // .sort({ "items.createdAt": -1 });
-    //   
-    return carts[0];
-  } catch (err) {}
+  return Cart.findOne({ user, status: { $in: ["active", "checkout"] } }).populate({
+    path: "items.productId",
+    select: { __v: 0, createdAt: 0, updatedAt: 0 },
+  });
 };
 
 exports.addItem = async (payload) => {

@@ -1,116 +1,30 @@
+const mongoose = require("mongoose");
 const Order = require("../models/Order");
-const Cart = require("../models/Cart");
-const Address = require("../models/Address");
+const Refund = require("../models/Refund");
+const ReturnRequest = require("../models/ReturnRequest");
 const catchAsync = require("../utils/catchAsync");
-const cartService = require("../services/cartServices");
+const ApiError = require("../utils/ApiError");
+const fulfillment = require("../services/fulfillmentServices");
+
+// Customer-facing allowlists: no admin notes, actors, payment ids or checkout bookkeeping.
+const REFUND_FIELDS = "amountMinor status reason returnId createdAt processedAt";
+const ORDER_FIELDS = "items totalAmount amountMinor originalTotal promotionDiscountMinor couponCode " +
+  "couponDiscountMinor paymentStatus orderStatus fulfillmentStatus shipment deliveredAt orderCancelledAt " +
+  "addressSnapshot refundedMinor createdAt";
+const RETURN_FIELDS = "items comment status refundId createdAt updatedAt";
 
 const createOrder = catchAsync(async (req, res) => {
-  
-  const userId = req.user.id;
-  let cart = await cartService.cart(userId);
-  
-  if (!cart || cart?.items.length < 1) {
-    return res.status(404).send({
-      message: "No Products Found in the cart or You have No active Cart",
-    });
-  }
-
-  const { addressId, totalAmount, items, paymentStatus } = req.body;
-  const orderStatus = [
-    {
-      type: "ordered",
-      date: new Date(),
-      isCompleted: true,
-    },
-    // {
-    //   type: "packed",
-    //   isCompleted: false,
-    // },
-    // {
-    //   type: "shipped",
-    //   isCompleted: false,
-    // },
-    // {
-    //   type: "delivered",
-    //   isCompleted: false,
-    // },
-  ];
-
-  
-  const order = await Order.create({
-    addressId,
-    totalAmount,
-    items,
-    paymentStatus,
-    user: userId,
-    orderStatus,
-  });
-  // const createOrder = order.save();
-  if (!order) {
-    return res.status(400).json({ message: "Failed to create Order" });
-  }
-
-  const updatedCart = await Cart.findOneAndUpdate(
-    { user: userId, status: "active" },
-    { status: "ordered" },
-    { new: true }
-  );
-  if (!updatedCart)
-    return res.status(400).json({ message: "Failed to Update Cart" });
-  res.status(201).json({ order, updatedCart });
-
-  // const items = cart?.items?.map((item) => {
-  //   return {
-  //     productId: item.productId._id,
-  //     payablePrice: item.productId.price,
-  //     purchasedQty: item.quantity,
-  //   };
-  // });
-
-  // 
+  throw new ApiError(410, "Orders are created only through verified payment checkout");
 });
 
-exports.addOrder = (req, res) => {
-  
-
-  // Cart.deleteOne({ user: req.user._id }).exec((error, result) => {
-  //   
-  //   if (error) return res.status(400).json({ error });
-  //   if (result) {
-  //     req.body.user = req.user._id;
-  //     req.body.orderStatus = [
-  //       {
-  //         type: "ordered",
-  //         date: new Date(),
-  //         isCompleted: true,
-  //       },
-  //       {
-  //         type: "packed",
-  //         isCompleted: false,
-  //       },
-  //       {
-  //         type: "shipped",
-  //         isCompleted: false,
-  //       },
-  //       {
-  //         type: "delivered",
-  //         isCompleted: false,
-  //       },
-  //     ];
-  //     const order = new Order(req.body);
-  //     order.save((error, order) => {
-  //       if (error) return res.status(400).json({ error });
-  //       if (order) {
-  //         res.status(201).json({ order });
-  //       }
-  //     });
-  //   }
-  // });
-};
-
 const getOrders = catchAsync(async (req, res) => {
-  Order.find({ user: req.user.id })
-    .select("_id paymentStatus orderStatus items")
+  const orders = await Order.find({
+    user: req.user.id,
+    // Orders from the verified checkout flow carry razorpayOrderId; show them only
+    // once paid. Older orders created before that flow are always shown.
+    $or: [{ razorpayOrderId: { $exists: false } }, { paymentStatus: "completed" }],
+  })
+    .select("_id paymentStatus orderStatus fulfillmentStatus shipment deliveredAt items createdAt")
     .populate({
       path: "items.productId",
       model: "Product",
@@ -119,35 +33,54 @@ const getOrders = catchAsync(async (req, res) => {
         model: "Review",
       },
     })
-    .sort("-updatedAt")
-    .exec((error, orders) => {
-      if (error) return res.status(400).json({ error });
-      if (orders) {
-        res.status(200).json({ orders });
-      }
-    });
+    .sort("-updatedAt");
+  const now = new Date();
+  res.status(200).json({
+    orders: orders.map((order) => {
+      const status = fulfillment.currentStatus(order);
+      return {
+        ...order.toObject(),
+        status,
+        canCancel: order.paymentStatus === "completed" && fulfillment.CANCELLABLE.includes(status),
+        canReturn: fulfillment.canReturn(order, now),
+      };
+    }),
+  });
 });
 
-// exports.getOrder = (req, res) => {
-//   Order.findOne({ _id: req.body.orderId })
-//     .populate("items.productId", "_id name productPictures")
-//     .lean()
-//     .exec((error, order) => {
-//       if (error) return res.status(400).json({ error });
-//       if (order) {
-//         Address.findOne({
-//           user: req.user._id,
-//         }).exec((error, address) => {
-//           if (error) return res.status(400).json({ error });
-//           order.address = address.address.find(
-//             (adr) => adr._id.toString() == order.addressId.toString()
-//           );
-//           res.status(200).json({
-//             order,
-//           });
-//         });
-//       }
-//     });
-// };
+const ownedOrderId = (req) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, "Invalid order");
+  return req.params.id;
+};
 
-module.exports = { createOrder, getOrders };
+const getOrder = catchAsync(async (req, res) => {
+  const id = ownedOrderId(req);
+  const order = await Order.findOne({ _id: id, user: req.user.id, paymentStatus: { $ne: "pending" } })
+    .select(ORDER_FIELDS);
+  if (!order) throw new ApiError(404, "Order not found");
+  const [returns, refunds] = await Promise.all([
+    ReturnRequest.find({ orderId: id, user: req.user.id }).select(RETURN_FIELDS).sort({ createdAt: -1 }),
+    Refund.find({ orderId: id, user: req.user.id }).select(REFUND_FIELDS).sort({ createdAt: -1 }),
+  ]);
+  res.status(200).json({ order, status: fulfillment.currentStatus(order), returns, refunds });
+});
+
+const cancelOrder = catchAsync(async (req, res) => {
+  const { order, refund } = await fulfillment.cancelOrder(ownedOrderId(req), {
+    userId: req.user.id, actor: req.user.id, reason: "customer_request",
+  });
+  res.status(200).json({
+    status: fulfillment.currentStatus(order),
+    refund: refund ? { amountMinor: refund.amountMinor, status: refund.status } : null,
+  });
+});
+
+const requestReturn = catchAsync(async (req, res) => {
+  const request = await fulfillment.requestReturn(ownedOrderId(req), req.user.id, {
+    items: req.body && req.body.items,
+    comment: req.body && req.body.comment,
+  });
+  res.status(201).json(request);
+});
+
+module.exports = { createOrder, getOrders, getOrder, cancelOrder, requestReturn };

@@ -3,7 +3,7 @@ const { roles } = require("../utils/Constants");
 const categoryController = require("../controllers/categoryController");
 const { authorize } = require("../middleware/verifyToken");
 
-router.post("/", categoryController.createCategory);
+router.post("/", authorize(roles.admin), categoryController.createCategory);
 router.get("/", categoryController.getAllCategory);
 router.delete(
   "/:id",

@@ -140,6 +140,43 @@ const MyOrders = () => {
   }));
 
   const [allUserReviews, setAllUserReviews] = useState(null);
+  const [actionMessage, setActionMessage] = useState("");
+  const [busyOrder, setBusyOrder] = useState(null);
+  const [returnForm, setReturnForm] = useState(null);
+
+  const runOrderAction = async (orderId, action, success) => {
+    setBusyOrder(orderId);
+    setActionMessage("");
+    try {
+      await action();
+      setActionMessage(success);
+      setReturnForm(null);
+      dispatch(fetchOrderItems());
+    } catch (error) {
+      setActionMessage(error.response?.data?.message || "Something went wrong. Please try again");
+    } finally {
+      setBusyOrder(null);
+    }
+  };
+
+  const cancelOrder = (order) => {
+    if (!window.confirm("Cancel this order? The amount paid will be refunded.")) return;
+    runOrderAction(order._id, () => request.post(`/order/${order._id}/cancel`),
+      "Order cancelled. Your refund has been started and usually takes 5-7 working days.");
+  };
+
+  const submitReturn = (event, order) => {
+    event.preventDefault();
+    const items = Object.entries(returnForm.quantities)
+      .filter(([, quantity]) => quantity > 0)
+      .map(([itemId, quantity]) => ({ itemId, quantity, reason: returnForm.reason }));
+    if (!items.length) {
+      setActionMessage("Choose at least one item to return.");
+      return;
+    }
+    runOrderAction(order._id, () => request.post(`/order/${order._id}/returns`, { items }),
+      "Return requested. We'll arrange a pickup and refund you once the item is checked.");
+  };
 
   const dispatch = useDispatch();
   const getOrders = async () => {
@@ -175,20 +212,27 @@ const MyOrders = () => {
             <div className="heading-label">All orders</div>
             <div className="subHeaderLabel">for any time</div>
           </div>
+          {actionMessage ? <p role="status">{actionMessage}</p> : null}
           <OrderList>
             {orderItems?.map((order, index) => (
               <div className="orderItemList-itemView" key={index}>
                 {order?.items.map((orderItem, index) => (
                   <div key={index}>
                     <div className="orderStatusInfo">
-                      <div className="orderStatusText">
-                        {order?.orderStatus[0]?.type}
+                      <div className="orderStatusText" style={{ textTransform: "capitalize" }}>
+                        {order?.status ||
+                          order?.orderStatus[order?.orderStatus.length - 1]?.type}
                       </div>
                       <div className="orderItemDate">
-                        {`on ${moment(order?.orderStatus[0]?.date).format(
-                          "ddd,DD-MMM-YYYY"
-                        )}`}
+                        {`on ${moment(
+                          order?.orderStatus[order?.orderStatus.length - 1]?.date
+                        ).format("ddd,DD-MMM-YYYY")}`}
                       </div>
+                      {order?.shipment?.trackingNumber ? (
+                        <div className="orderItemDate">
+                          {`${order.shipment.carrier} - ${order.shipment.trackingNumber}`}
+                        </div>
+                      ) : null}
                     </div>
                     <NavLink
                       target="_blank"
@@ -229,6 +273,60 @@ const MyOrders = () => {
                     )}
                   </div>
                 ))}
+                <div style={{ display: "flex", gap: "12px", padding: "8px 0" }}>
+                  <NavLink to={`/my/orders/${order._id}`}>View details</NavLink>
+                  {order?.canCancel ? (
+                    <button type="button" disabled={busyOrder === order._id}
+                      onClick={() => cancelOrder(order)}>
+                      {busyOrder === order._id ? "Cancelling..." : "Cancel order"}
+                    </button>
+                  ) : null}
+                  {order?.canReturn && returnForm?.orderId !== order._id ? (
+                    <button type="button" onClick={() => setReturnForm({
+                      orderId: order._id, reason: "size_issue", quantities: {},
+                    })}>
+                      Return items
+                    </button>
+                  ) : null}
+                </div>
+                {returnForm?.orderId === order._id ? (
+                  <form onSubmit={(event) => submitReturn(event, order)}>
+                    {order.items.map((item) => {
+                      const available = item.purchasedQty - (item.returnQty || 0);
+                      return (
+                        <label key={item._id} style={{ display: "block" }}>
+                          {`${item.productId?.brand || item.brand} (size ${item.selectedSize}) - return `}
+                          <select
+                            value={returnForm.quantities[item._id] || 0}
+                            disabled={available < 1}
+                            onChange={(e) => setReturnForm({
+                              ...returnForm,
+                              quantities: { ...returnForm.quantities, [item._id]: Number(e.target.value) },
+                            })}
+                          >
+                            {Array.from({ length: Math.max(available, 0) + 1 }, (_, n) => (
+                              <option key={n} value={n}>{n}</option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                    <label style={{ display: "block" }}>
+                      {"Reason "}
+                      <select value={returnForm.reason}
+                        onChange={(e) => setReturnForm({ ...returnForm, reason: e.target.value })}>
+                        <option value="size_issue">Size or fit issue</option>
+                        <option value="damaged">Damaged or defective</option>
+                        <option value="wrong_item">Wrong item received</option>
+                        <option value="quality">Quality not as expected</option>
+                        <option value="not_as_described">Not as described</option>
+                        <option value="changed_mind">Changed my mind</option>
+                      </select>
+                    </label>
+                    <button type="submit" disabled={busyOrder === order._id}>Request return</button>
+                    <button type="button" onClick={() => setReturnForm(null)}>Close</button>
+                  </form>
+                ) : null}
                 {/* {order?.orderStatus.map((status, i) => (
                   <div key={i}>
                     {status?.isCompleted ? (

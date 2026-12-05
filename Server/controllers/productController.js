@@ -3,6 +3,8 @@ const productService = require("../services/productServices");
 const catchAsync = require("../utils/catchAsync");
 const ApiError = require("../utils/ApiError");
 const httpStatus = require("http-status");
+const ProductVariant = require("../models/ProductVariant");
+const inventory = require("../services/inventoryServices");
 //Get Product Id
 const getProductId = catchAsync(async (req, res) => {
   try {
@@ -11,6 +13,14 @@ const getProductId = catchAsync(async (req, res) => {
     const product = await Product.findById(req.params.id).populate([
       "categories",
     ]);
+    if (product && inventory.variantsEnforced()) {
+      // Only exposes which sizes can be bought, never stock counts.
+      const hasVariants = await ProductVariant.exists({ productId: product._id });
+      if (hasVariants) {
+        const availableSizes = await inventory.availableSizes(product._id);
+        return res.status(200).json({ ...product.toObject(), availableSizes });
+      }
+    }
     return res.status(200).json(product);
   } catch (err) {
     return res.status(500).json(err);

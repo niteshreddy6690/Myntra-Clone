@@ -5,7 +5,6 @@ import Chart from "../../components/chart/Chart";
 import { Publish } from "@material-ui/icons";
 import { useSelector } from "react-redux";
 import { userRequest } from "../../requestMethods";
-import { updateProduct } from "../../redux/apiCalls";
 import { encode } from "blurhash";
 
 import {Colors} from "../newProduct/NewProduct"
@@ -1005,8 +1004,7 @@ export default function Product() {
               };
               
               resolve(data);
-              
-              // return urls;
+            
             });
           }
         );
