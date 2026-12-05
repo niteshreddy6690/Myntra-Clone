@@ -1,30 +1,29 @@
 import * as axios from "axios";
 import LocalStorageService from "./localStorage";
 
-const isLocal = process.env.NODE_ENV === "development";
 const isBrowser = typeof window !== "undefined";
+// Comes only from the environment: .env.development locally, the hosting provider's settings in production.
+const API_URL = process.env.REACT_APP_API_URL;
+if (!API_URL) {
+  throw new Error("REACT_APP_API_URL is not set. Add it to .env.development, or to your host's environment variables for production.");
+}
 
-const axiosInstance = (port) => {
+const axiosInstance = () => {
   return axios.create({
-    baseURL: isLocal
-      ? `http://localhost:${port}/api/`
-      : `${window.location.origin}/api/`,
+    baseURL: API_URL,
     responseType: "json",
   });
 };
 
-const domainsAxiosInstances = axiosInstance("8080");
+const domainsAxiosInstances = axiosInstance();
 
-const interceptorsRequest = (domainInstance, port) => {
+const interceptorsRequest = (domainInstance) => {
   domainInstance.interceptors.request.use(
     function (config) {
       const accessToken = isBrowser ? LocalStorageService.getAccessToken() : "";
       if (accessToken) {
-        /* eslint-disable no-unused-expressions */
-        (config.baseURL = isLocal
-          ? `http://localhost:${port}/api/`
-          : `${window.location.origin}/api/`),
-          (config.headers.Authorization = `Bearer ${accessToken}`);
+        config.baseURL = API_URL;
+        config.headers.Authorization = `Bearer ${accessToken}`;
         return config;
       }
       return config;
@@ -65,9 +64,7 @@ const ErrorResponse = async (error) => {
         return Promise.reject(error);
       }
     } catch (e) {
-      const authUrl = isLocal
-        ? "http://localhost:3001/login"
-        : `${window.location.origin}/login`;
+      const authUrl = `${window.location.origin}/login`;
       window.location.href = authUrl;
       return Promise.reject(error);
     }
@@ -86,7 +83,7 @@ const interceptorsResponse = (
   );
 };
 
-interceptorsRequest(domainsAxiosInstances, "8080");
+interceptorsRequest(domainsAxiosInstances);
 
 interceptorsResponse(domainsAxiosInstances, domainResponse, ErrorResponse);
 

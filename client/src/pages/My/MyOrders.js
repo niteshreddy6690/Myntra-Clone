@@ -1,366 +1,277 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
+import { Link, useSearchParams } from "react-router-dom";
+import CurrencyExchangeOutlined from "@mui/icons-material/CurrencyExchangeOutlined";
+import LocalShippingOutlined from "@mui/icons-material/LocalShippingOutlined";
+import CheckCircle from "@mui/icons-material/CheckCircle";
+import Inventory2Outlined from "@mui/icons-material/Inventory2Outlined";
+import CancelOutlined from "@mui/icons-material/CancelOutlined";
+import AssignmentReturnOutlined from "@mui/icons-material/AssignmentReturnOutlined";
+import TuneOutlined from "@mui/icons-material/TuneOutlined";
+import Search from "@mui/icons-material/Search";
+import ChevronRight from "@mui/icons-material/ChevronRight";
 import noOrders from "../../Assets/png/noOrders.png";
 import { request } from "../../api/axios";
-import moment from "moment";
-import { NavLink } from "react-router-dom";
-import StarComp from "./StarComp";
-import { useSelector, useDispatch } from "react-redux";
-import { fetchOrderItems } from "../../redux/features/orders/ordersSlice";
-import LoadingSpinner from "../../components/LoadingSpinner/LoadingSpinner";
 
-const MainContainerWrapper = styled.div`
-  box-sizing: border-box;
-  padding: 10px;
-  width: 100%;
-  display: inline-block;
-  margin: 5px;
-  position: relative;
+const PAGE_SIZE = 5;
+const RANGES = [
+  { value: "", label: "Anytime" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "6m", label: "Last 6 months" },
+  { value: "1y", label: "Last year" },
+];
 
-  .heading-label {
-    font-size: 18px;
-    line-height: 21px;
-    font-weight: 700;
-    color: #282c3f;
-  }
-  .subHeaderLabel {
-    font-size: 14px;
-    line-height: 16px;
-    color: #282c3f;
-  }
-`;
-const MainOrderContainer = styled.div`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-direction: column;
+// "Sun, 9 Aug, 8:24 PM", the way Myntra writes order dates.
+const when = (date) => new Date(date).toLocaleString("en-IN", {
+  weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+});
+const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  .text-common {
-    font-family: Assistant;
-    color: #282c3f;
-    margin: 0;
-  }
+const ICONS = {
+  refund: CurrencyExchangeOutlined, return: AssignmentReturnOutlined, progress: LocalShippingOutlined,
+  done: Inventory2Outlined, cancelled: CancelOutlined,
+};
 
-  .text-h5 {
-    font-size: 16px;
-    line-height: 24px;
-    font-family: Assistant !important;
-    font-weight: 700;
-  }
-  .illustration-text {
-    margin: 12px auto;
-  }
-
-  .text-common {
-    font-family: Assistant;
-    color: #282c3f;
-    margin: 0;
-  }
-  .text-body2 {
-    font-size: 14px;
-    line-height: 18px;
-  }
-`;
-
-const Image = styled.img`
-  width: 50%;
-  margin-bottom: 20px;
-`;
-
-const OrderList = styled.div`
-  background-color: #f5f5f5;
-  padding: 10px;
-  margin-top: 20px;
-  max-height: 900px;
-  overflow: scroll;
-
-  .orders-heading {
-    text-align: left;
-  }
-  .orderItemList-itemView {
-    height: auto;
-    background: #fff;
-    padding: 10px 3.37% 5px 3.33%;
-    /* margin-top: 12px; */
-  }
-  .orderItemDate {
-    color: rgb(104, 107, 119);
-    font-family: Assistant;
-    color: #282c3f;
-    margin: 0;
-    font-size: 14px;
-    line-height: 18px;
-  }
-  .orderStatusInfo {
-    padding: 12px 0px;
-  }
-  .orderStatusText {
-    font-weight: 700;
-    color: rgb(3, 166, 133);
-    font-size: 14px;
-    line-height: 1;
-    text-transform: capitalize;
-  }
-  .orderItems {
-    display: flex;
-    background-color: #f5f5f5;
-    text-align: left;
-    padding: 10px 0px;
-  }
-  .ordersItemImage {
-    background: rgb(244, 255, 249);
-    height: 70px;
-    width: 53px;
-    border-radius: 2px;
-    object-fit: scale-down;
-  }
-
-  .orderItemInfo {
-    padding-left: 20px;
-  }
-  .orderItemHeading {
-    font-family: Assistant;
-    font-size: 14px;
-    line-height: 1;
-    color: #282c3f;
-    font-weight: 700;
-    padding: 5px 0px;
-  }
-  .Text-Text {
-    font-family: Assistant;
-    font-size: 14px;
-    line-height: 1;
-    color: #282c3f;
-    margin: 5px 0px;
-  }
-`;
-const MyOrders = () => {
-  const { isLoading, isError, orderItems } = useSelector((state) => ({
-    ...state.order,
-  }));
-
-  const [allUserReviews, setAllUserReviews] = useState(null);
-  const [actionMessage, setActionMessage] = useState("");
-  const [busyOrder, setBusyOrder] = useState(null);
-  const [returnForm, setReturnForm] = useState(null);
-
-  const runOrderAction = async (orderId, action, success) => {
-    setBusyOrder(orderId);
-    setActionMessage("");
-    try {
-      await action();
-      setActionMessage(success);
-      setReturnForm(null);
-      dispatch(fetchOrderItems());
-    } catch (error) {
-      setActionMessage(error.response?.data?.message || "Something went wrong. Please try again");
-    } finally {
-      setBusyOrder(null);
-    }
-  };
-
-  const cancelOrder = (order) => {
-    if (!window.confirm("Cancel this order? The amount paid will be refunded.")) return;
-    runOrderAction(order._id, () => request.post(`/order/${order._id}/cancel`),
-      "Order cancelled. Your refund has been started and usually takes 5-7 working days.");
-  };
-
-  const submitReturn = (event, order) => {
-    event.preventDefault();
-    const items = Object.entries(returnForm.quantities)
-      .filter(([, quantity]) => quantity > 0)
-      .map(([itemId, quantity]) => ({ itemId, quantity, reason: returnForm.reason }));
-    if (!items.length) {
-      setActionMessage("Choose at least one item to return.");
-      return;
-    }
-    runOrderAction(order._id, () => request.post(`/order/${order._id}/returns`, { items }),
-      "Return requested. We'll arrange a pickup and refund you once the item is checked.");
-  };
-
-  const dispatch = useDispatch();
-  const getOrders = async () => {
-    dispatch(fetchOrderItems());
-  };
-  const getAllUserReviews = async () => {
-    const allUserReviews = await request.get("/review/getAllUser");
-    if (allUserReviews) {
-      setAllUserReviews(allUserReviews.data.allReviews);
-    }
-  };
-  const addReview = async (productId, ratingNo, comment = "") => {
-    const userReview = await request.post("/review", {
-      productId,
-      comment,
-      ratingNo,
-    });
-    if (userReview.status === 200) {
-      getAllUserReviews();
-    }
-  };
-  useEffect(() => {
-    getOrders();
-    getAllUserReviews();
-  }, [dispatch]);
-
-  if (isLoading) return <LoadingSpinner loading={isLoading} />;
+const StatusIcon = ({ status }) => {
+  const Icon = status.code === "ordered" || status.code === "packed" ? Inventory2Outlined : ICONS[status.kind] || LocalShippingOutlined;
+  const finished = ["refunded", "delivered"].includes(status.code);
   return (
-    <MainContainerWrapper>
-      {orderItems && orderItems.length > 0 ? (
-        <>
-          <div className="orders-heading">
-            <div className="heading-label">All orders</div>
-            <div className="subHeaderLabel">for any time</div>
-          </div>
-          {actionMessage ? <p role="status">{actionMessage}</p> : null}
-          <OrderList>
-            {orderItems?.map((order, index) => (
-              <div className="orderItemList-itemView" key={index}>
-                {order?.items.map((orderItem, index) => (
-                  <div key={index}>
-                    <div className="orderStatusInfo">
-                      <div className="orderStatusText" style={{ textTransform: "capitalize" }}>
-                        {order?.status ||
-                          order?.orderStatus[order?.orderStatus.length - 1]?.type}
-                      </div>
-                      <div className="orderItemDate">
-                        {`on ${moment(
-                          order?.orderStatus[order?.orderStatus.length - 1]?.date
-                        ).format("ddd,DD-MMM-YYYY")}`}
-                      </div>
-                      {order?.shipment?.trackingNumber ? (
-                        <div className="orderItemDate">
-                          {`${order.shipment.carrier} - ${order.shipment.trackingNumber}`}
-                        </div>
-                      ) : null}
-                    </div>
-                    <NavLink
-                      target="_blank"
-                      to={`/${orderItem.productId?.gender.toLowerCase()}/${orderItem.productId?.brand
-                        .replaceAll(" ", "-")
-                        .toLowerCase()}/${orderItem.productId?.description
-                        .replaceAll(" ", "-")
-                        .toLowerCase()}/${orderItem.productId?._id}/buy`}
-                    >
-                      <div className="orderItems">
-                        <img
-                          src={orderItem.productId?.images[0].url}
-                          className="ordersItemImage"
-                        />
-                        <div className="orderItemInfo">
-                          <div className="orderItemHeading">
-                            {orderItem?.productId?.brand}
-                          </div>
-                          <div className="Text-Text">
-                            {orderItem?.productId?.description}
-                          </div>
-                          <div className="Text-Text">
-                            {`Size : ${orderItem?.selectedSize}`}
-                          </div>
-                        </div>
-                      </div>
-                    </NavLink>
-                    {allUserReviews && (
-                      <StarComp
-                        userRatingForProduct={allUserReviews?.filter(
-                          (obj) => obj?.productId === orderItem?.productId?._id
-                        )}
-                        productId={orderItem?.productId?._id}
-                        product={orderItem?.productId}
-                        addReview={addReview}
-                        getAllUserReviews={getAllUserReviews}
-                      />
-                    )}
-                  </div>
+    <IconBox $tone={status.kind} aria-hidden="true">
+      <Icon fontSize="small" />
+      {finished ? <CheckCircle className="tick" /> : null}
+    </IconBox>
+  );
+};
+
+const Card = ({ card }) => {
+  const { status } = card;
+  const link = `/my/orders/${card.orderId}`;
+  return (
+    <CardBox>
+      <Head>
+        <StatusIcon status={status} />
+        <div>
+          <h3>{status.title}</h3>
+          <p>
+            {status.amount !== undefined ? <>Your refund of <b>{rupees(status.amount)}</b> {status.message} {when(status.at)}.</>
+              : `${status.message} ${when(status.at)}`}
+          </p>
+          {status.refundId ? <Link className="refund-link" to={link}>View Refund details</Link> : null}
+        </div>
+      </Head>
+      <Item to={link} aria-label={`${card.brand} ${card.name}, open order details`}>
+        {card.image ? <img src={card.image} alt="" width="48" height="64" loading="lazy" /> : <span className="thumb" />}
+        <div className="info">
+          <strong>{card.brand}</strong>
+          <span>{card.name}</span>
+          <span>{[card.size ? `Size: ${card.size}` : null, card.quantity > 1 ? `Qty: ${card.quantity}` : null].filter(Boolean).join("  ·  ")}</span>
+        </div>
+        <ChevronRight className="chev" />
+      </Item>
+    </CardBox>
+  );
+};
+
+const MyOrders = () => {
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const range = params.get("range") || "";
+  const q = params.get("q") || "";
+  const [text, setText] = useState(q);
+  const [state, setState] = useState({ loading: true, error: "", data: null });
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const latest = useRef(0);
+
+  const update = (changes) => {
+    const next = new URLSearchParams(params);
+    Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
+    if (!("page" in changes)) next.delete("page");
+    setParams(next);
+  };
+
+  const load = async () => {
+    const call = ++latest.current;
+    setState((s) => ({ ...s, loading: true, error: "" }));
+    try {
+      const { data } = await request.get("/order/list", { params: { page, limit: PAGE_SIZE, range: range || undefined, q: q || undefined } });
+      if (call === latest.current) setState({ loading: false, error: "", data });
+    } catch (err) {
+      if (call === latest.current) {
+        setState((s) => ({ ...s, loading: false, error: err.response?.data?.message || "Couldn't load your orders. Check your connection and try again." }));
+      }
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); window.scrollTo(0, 0); }, [page, range, q]);
+
+  // Search runs a moment after typing stops.
+  useEffect(() => {
+    const t = setTimeout(() => { if (text.trim() !== q) update({ q: text.trim() }); }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+
+  const { data } = state;
+  const total = data?.total || 0;
+  const from = total ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const to = Math.min(page * PAGE_SIZE, total);
+  const rangeLabel = RANGES.find((r) => r.value === range)?.label || "Anytime";
+
+  return (
+    <Wrapper>
+      <Top>
+        <div>
+          <h1>All orders</h1>
+          <span>{range ? `from ${rangeLabel.toLowerCase()}` : "from anytime"}</span>
+        </div>
+        <div className="tools">
+          <label className="search">
+            <Search fontSize="small" aria-hidden="true" />
+            <span className="sr-only">Search orders</span>
+            <input type="search" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+          <div className="filter-wrap">
+            <button type="button" className="pill" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+              <TuneOutlined fontSize="small" aria-hidden="true" /> Filters{range ? " (1)" : ""}
+            </button>
+            {filtersOpen ? (
+              <div className="menu" role="group" aria-label="Order time">
+                {RANGES.map((r) => (
+                  <label key={r.value || "any"}>
+                    <input type="radio" name="range" checked={range === r.value}
+                      onChange={() => { update({ range: r.value }); setFiltersOpen(false); }} />
+                    {r.label}
+                  </label>
                 ))}
-                <div style={{ display: "flex", gap: "12px", padding: "8px 0" }}>
-                  <NavLink to={`/my/orders/${order._id}`}>View details</NavLink>
-                  {order?.canCancel ? (
-                    <button type="button" disabled={busyOrder === order._id}
-                      onClick={() => cancelOrder(order)}>
-                      {busyOrder === order._id ? "Cancelling..." : "Cancel order"}
-                    </button>
-                  ) : null}
-                  {order?.canReturn && returnForm?.orderId !== order._id ? (
-                    <button type="button" onClick={() => setReturnForm({
-                      orderId: order._id, reason: "size_issue", quantities: {},
-                    })}>
-                      Return items
-                    </button>
-                  ) : null}
-                </div>
-                {returnForm?.orderId === order._id ? (
-                  <form onSubmit={(event) => submitReturn(event, order)}>
-                    {order.items.map((item) => {
-                      const available = item.purchasedQty - (item.returnQty || 0);
-                      return (
-                        <label key={item._id} style={{ display: "block" }}>
-                          {`${item.productId?.brand || item.brand} (size ${item.selectedSize}) - return `}
-                          <select
-                            value={returnForm.quantities[item._id] || 0}
-                            disabled={available < 1}
-                            onChange={(e) => setReturnForm({
-                              ...returnForm,
-                              quantities: { ...returnForm.quantities, [item._id]: Number(e.target.value) },
-                            })}
-                          >
-                            {Array.from({ length: Math.max(available, 0) + 1 }, (_, n) => (
-                              <option key={n} value={n}>{n}</option>
-                            ))}
-                          </select>
-                        </label>
-                      );
-                    })}
-                    <label style={{ display: "block" }}>
-                      {"Reason "}
-                      <select value={returnForm.reason}
-                        onChange={(e) => setReturnForm({ ...returnForm, reason: e.target.value })}>
-                        <option value="size_issue">Size or fit issue</option>
-                        <option value="damaged">Damaged or defective</option>
-                        <option value="wrong_item">Wrong item received</option>
-                        <option value="quality">Quality not as expected</option>
-                        <option value="not_as_described">Not as described</option>
-                        <option value="changed_mind">Changed my mind</option>
-                      </select>
-                    </label>
-                    <button type="submit" disabled={busyOrder === order._id}>Request return</button>
-                    <button type="button" onClick={() => setReturnForm(null)}>Close</button>
-                  </form>
-                ) : null}
-                {/* {order?.orderStatus.map((status, i) => (
-                  <div key={i}>
-                    {status?.isCompleted ? (
-                      <>
-                        <div className="orderStatusText"> {status.type}</div>
-                        <div className="orderItemDate">
-                          {`on ${moment(status.date).format(
-                            "ddd,DD-MMM-YYYY"
-                          )}`}
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
-                ))} */}
               </div>
-            ))}
-          </OrderList>
-        </>
-      ) : (
-        <MainOrderContainer>
-          <>
-            <Image src={noOrders} alt="You haven't placed any order yet!" />
-            <p className="text-common text-h5  ">
-              You haven't placed any order yet!
-            </p>
-            <p className="text-common text-body2 illustration-text ">
-              Order section is empty. After placing order, You can track them
-              from here!
-            </p>
-          </>
-        </MainOrderContainer>
-      )}
-    </MainContainerWrapper>
+            ) : null}
+          </div>
+        </div>
+      </Top>
+
+      <List aria-busy={state.loading}>
+        {state.loading && !data ? (
+          [0, 1, 2].map((i) => <Skeleton key={i} />)
+        ) : state.error && !data ? (
+          <Empty role="alert">
+            <h2>Something went wrong</h2>
+            <p>{state.error}</p>
+            <button type="button" className="pill" onClick={load}>Try again</button>
+          </Empty>
+        ) : !total ? (
+          <Empty>
+            <img src={noOrders} alt="" width="160" height="160" />
+            <h2>{q || range ? "No orders match" : "You haven't placed any order yet"}</h2>
+            <p>{q || range ? "Try a different search or time filter." : "Order section is empty. After placing an order, you can track it from here."}</p>
+            {q || range ? <button type="button" className="pill" onClick={() => { setText(""); update({ q: "", range: "" }); }}>Clear filters</button>
+              : <Link className="pill primary" to="/">Continue shopping</Link>}
+          </Empty>
+        ) : (
+          data.cards.map((card) => <Card key={`${card.orderId}-${card.itemId}`} card={card} />)
+        )}
+      </List>
+
+      {total > 0 ? (
+        <Pager aria-label="Order pages">
+          {page > 1 ? <button type="button" onClick={() => update({ page: String(page - 1) })}>{"< Previous"}</button> : null}
+          <span>{`Showing ${from} - ${to} of ${total}`}</span>
+          {to < total ? <button type="button" onClick={() => update({ page: String(page + 1) })}>{"Next >"}</button> : null}
+        </Pager>
+      ) : null}
+    </Wrapper>
   );
 };
 
 export default MyOrders;
+
+const Wrapper = styled.div`
+  max-width: 560px;
+  width: 100%;
+  font-family: Assistant, sans-serif;
+  color: #282c3f;
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px;
+    border: 1px solid #d4d5d9; border-radius: 18px; background: #fff; color: #282c3f;
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .pill:hover { border-color: #282c3f; }
+  .pill.primary { background: #ff3f6c; border-color: #ff3f6c; color: #fff; }
+  :focus-visible { outline: 2px solid #ff3f6c; outline-offset: 2px; }
+`;
+
+const Top = styled.div`
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+  padding: 8px 0 14px;
+  h1 { font-size: 16px; font-weight: 700; margin: 0; }
+  > div > span { font-size: 13px; color: #535766; }
+  .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .search {
+    display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; width: 150px;
+    border: 1px solid #d4d5d9; border-radius: 18px; color: #535766;
+  }
+  .search:focus-within { border-color: #282c3f; }
+  .search input { border: 0; outline: 0; width: 100%; font: inherit; font-size: 13px; background: transparent; }
+  .filter-wrap { position: relative; }
+  .menu {
+    position: absolute; right: 0; top: 42px; z-index: 5; min-width: 170px; padding: 6px;
+    background: #fff; border: 1px solid #eaeaec; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.08);
+  }
+  .menu label { display: flex; gap: 8px; align-items: center; padding: 8px; font-size: 14px; cursor: pointer; border-radius: 4px; }
+  .menu label:hover { background: #f5f5f6; }
+  .menu input { accent-color: #ff3f6c; cursor: pointer; }
+`;
+
+const List = styled.div`
+  background: #f5f5f6; padding: 8px; display: flex; flex-direction: column; gap: 8px;
+`;
+
+const CardBox = styled.section`
+  background: #fff; padding: 14px 16px 16px;
+`;
+
+const Head = styled.div`
+  display: flex; gap: 10px; margin-bottom: 12px;
+  h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  p { margin: 2px 0 0; font-size: 12px; color: #535766; }
+  p b { color: #282c3f; }
+  .refund-link { font-size: 12px; font-weight: 700; color: #ff3f6c; text-decoration: none; }
+  .refund-link:hover { text-decoration: underline; }
+`;
+
+const TONES = { refund: "#e9f7f3", done: "#e9f7f3", cancelled: "#fdecea", return: "#fff4e5", progress: "#eef1fb" };
+const IconBox = styled.span`
+  position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; background: ${(p) => TONES[p.$tone] || "#f5f5f6"}; color: #282c3f;
+  .tick { position: absolute; right: -3px; bottom: -3px; font-size: 14px; color: #03a685; background: #fff; border-radius: 50%; }
+`;
+
+const Item = styled(Link)`
+  display: flex; align-items: center; gap: 16px; padding: 12px 14px;
+  background: #f5f5f6; border-radius: 10px; color: inherit; text-decoration: none;
+  transition: background 0.15s ease;
+  &:hover { background: #eaeaec; }
+  img, .thumb { width: 48px; height: 64px; object-fit: cover; border-radius: 4px; flex: none; background: #eaeaec; }
+  .info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 12px; color: #535766; }
+  .info strong { font-size: 14px; color: #282c3f; }
+  .info span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chev { color: #282c3f; flex: none; }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+`;
+
+const Pager = styled.nav`
+  display: flex; justify-content: center; align-items: center; gap: 16px; padding: 18px 0 8px; font-size: 14px;
+  button { border: 0; background: none; color: #ff3f6c; font: inherit; cursor: pointer; padding: 8px 4px; min-height: 36px; }
+  button:hover { text-decoration: underline; }
+`;
+
+const Empty = styled.div`
+  background: #fff; padding: 40px 20px; text-align: center;
+  h2 { font-size: 18px; margin: 12px 0 4px; }
+  p { color: #535766; font-size: 14px; margin: 0 0 16px; }
+`;
+
+const Skeleton = styled.div`
+  height: 150px; background: #fff; position: relative; overflow: hidden;
+  &::after { content: ""; position: absolute; inset: 14px 16px; border-radius: 10px; background: #f0f0f2; }
+`;
