@@ -1,17 +1,9 @@
 const mongoose = require("mongoose");
 const Order = require("../models/Order");
-const Refund = require("../models/Refund");
-const ReturnRequest = require("../models/ReturnRequest");
 const catchAsync = require("../utils/catchAsync");
 const ApiError = require("../utils/ApiError");
 const fulfillment = require("../services/fulfillmentServices");
-
-// Customer-facing allowlists: no admin notes, actors, payment ids or checkout bookkeeping.
-const REFUND_FIELDS = "amountMinor status reason returnId createdAt processedAt";
-const ORDER_FIELDS = "items totalAmount amountMinor originalTotal promotionDiscountMinor couponCode " +
-  "couponDiscountMinor paymentStatus orderStatus fulfillmentStatus shipment deliveredAt orderCancelledAt " +
-  "addressSnapshot refundedMinor createdAt";
-const RETURN_FIELDS = "items comment status refundId createdAt updatedAt";
+const orderView = require("../services/orderViewServices");
 
 const createOrder = catchAsync(async (req, res) => {
   throw new ApiError(410, "Orders are created only through verified payment checkout");
@@ -55,14 +47,9 @@ const ownedOrderId = (req) => {
 
 const getOrder = catchAsync(async (req, res) => {
   const id = ownedOrderId(req);
-  const order = await Order.findOne({ _id: id, user: req.user.id, paymentStatus: { $ne: "pending" } })
-    .select(ORDER_FIELDS);
+  const order = await Order.findOne({ _id: id, user: req.user.id, paymentStatus: { $ne: "pending" } });
   if (!order) throw new ApiError(404, "Order not found");
-  const [returns, refunds] = await Promise.all([
-    ReturnRequest.find({ orderId: id, user: req.user.id }).select(RETURN_FIELDS).sort({ createdAt: -1 }),
-    Refund.find({ orderId: id, user: req.user.id }).select(REFUND_FIELDS).sort({ createdAt: -1 }),
-  ]);
-  res.status(200).json({ order, status: fulfillment.currentStatus(order), returns, refunds });
+  res.status(200).json(await orderView.orderView(order));
 });
 
 const cancelOrder = catchAsync(async (req, res) => {

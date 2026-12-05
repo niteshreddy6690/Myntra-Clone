@@ -288,6 +288,19 @@ const validatePayment = (order, payment, paymentId) => {
   }
 };
 
+// Only what's needed to describe the payment method; Razorpay already masks card numbers.
+const paymentMethodSummary = (payment) => {
+  const card = payment.card || {};
+  const summary = {
+    method: payment.method,
+    network: card.network,
+    last4: card.last4,
+    bank: payment.bank || card.issuer,
+    wallet: payment.wallet,
+  };
+  return Object.fromEntries(Object.entries(summary).filter(([, value]) => typeof value === "string" && value));
+};
+
 const completePayment = async (order, paymentId, gateway = getGateway()) => {
   const payment = await gateway.payments.fetch(paymentId);
   validatePayment(order, payment, paymentId);
@@ -321,6 +334,7 @@ const completePayment = async (order, paymentId, gateway = getGateway()) => {
       await inventory.commitStock(inventory.linesFromItems(current.items), current._id, session);
       if (current.couponId && current.couponStatus === "claimed") current.couponStatus = "redeemed";
       current.paymentId = paymentId;
+      current.paymentMethod = paymentMethodSummary(payment);
       current.paymentStatus = "completed";
       current.orderStatus = [{ type: "ordered", date: new Date(), isCompleted: true }];
       current.fulfillmentStatus = "ordered";

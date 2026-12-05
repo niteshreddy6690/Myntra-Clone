@@ -25,6 +25,8 @@ const refundSchema = new mongoose.Schema(
     lockedUntil: { type: Date },
     lockToken: { type: String },
     processedAt: { type: Date },
+    // Bank reference (ARN/RRN) customers can quote to their bank.
+    bankReference: { type: String },
   },
   { timestamps: true }
 );

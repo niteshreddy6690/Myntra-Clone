@@ -164,25 +164,29 @@ test("legacy delivered orders use their timeline date for the return window", ()
     orderStatus: [] }, now), false);
 });
 
-test("customers only receive allowlisted order and return fields", async (t) => {
-  const Order = require("../models/Order");
+test("customers only receive display fields, never internal ones", async (t) => {
+  const Product = require("../models/Product");
   const ReturnRequest = require("../models/ReturnRequest");
-  const controller = require("../controllers/orderController");
-  const projections = {};
-  t.mock.method(Order, "findOne", () => ({ select: async (fields) => { projections.order = fields; return {
-    orderStatus: [], fulfillmentStatus: "delivered" }; } }));
-  t.mock.method(ReturnRequest, "find", () => ({ select: (fields) => { projections.returns = fields;
-    return { sort: async () => [] }; } }));
-  t.mock.method(Refund, "find", () => ({ select: () => ({ sort: async () => [] }) }));
-  await new Promise((resolve) => controller.getOrder({ params: { id: ORDER }, user: { id: "u1" } },
-    { status() { return this; }, json: resolve }, resolve));
-  for (const hidden of ["statusHistory", "paymentId", "razorpayOrderId", "couponId", "checkoutCartId", "user"]) {
-    assert.ok(!projections.order.split(" ").includes(hidden), hidden);
+  const { orderView } = require("../services/orderViewServices");
+  t.mock.method(Refund, "find", () => ({ sort: () => ({ lean: async () => [{
+    _id: "rf1", reason: "cancellation", status: "processed", amountMinor: 5000, createdAt: new Date(),
+    processedAt: new Date(), bankReference: "ARN123", paymentId: "pay_secret", providerRefundId: "rfnd_secret",
+    lockToken: "x", lastError: "internal" }] }) }));
+  t.mock.method(ReturnRequest, "find", () => ({ sort: () => ({ lean: async () => [{
+    _id: "ret1", status: "requested", items: [], adminNote: "internal note", history: [{ actor: "admin" }] }] }) }));
+  t.mock.method(Product, "find", () => ({ select: () => ({ lean: async () => [] }) }));
+  const view = await orderView({
+    _id: ORDER, user: "u1", paymentStatus: "completed", fulfillmentStatus: "cancelled", createdAt: new Date(),
+    amountMinor: 5000, paymentId: "pay_secret", razorpayOrderId: "order_secret", couponId: "c1",
+    statusHistory: [{ actor: "admin", note: "internal" }], paymentMethod: { method: "upi" },
+    orderStatus: [{ type: "cancelled", date: new Date() }], items: [],
+  });
+  const text = JSON.stringify(view);
+  for (const hidden of ["pay_secret", "order_secret", "rfnd_secret", "internal", "lockToken", "statusHistory", "couponId", '"user"']) {
+    assert.ok(!text.includes(hidden), hidden);
   }
-  assert.ok(!projections.order.startsWith("-"));
-  for (const hidden of ["adminNote", "history"]) {
-    assert.ok(!projections.returns.split(" ").includes(hidden), hidden);
-  }
+  assert.equal(view.refunds[0].bankReference, "ARN123");
+  assert.equal(view.refunds[0].destination, "Added to UPI");
 });
 
 test("return requests are validated before touching the database", async () => {
@@ -224,4 +228,28 @@ test("admin lists reject unknown status filters", async () => {
     const { error } = await run(handler, { query: { status: "$where" } });
     assert.equal(error.statusCode, 400);
   }
+});
+
+test("order view describes payment methods without exposing card numbers", () => {
+  const { describeMethod } = require("../services/orderViewServices");
+  assert.equal(describeMethod({ method: "card", bank: "State Bank of India", network: "Visa", last4: "1420" }),
+    "State Bank of India Visa card ending 1420");
+  assert.equal(describeMethod({ method: "upi" }), "UPI");
+  assert.equal(describeMethod({ method: "netbanking", bank: "HDFC" }), "HDFC net banking");
+  assert.equal(describeMethod(undefined), "original payment method");
+});
+
+test("each item shows its latest event: refund, return, then order status", () => {
+  const { itemStatus } = require("../services/orderViewServices");
+  const order = { createdAt: new Date("2026-12-01"), fulfillmentStatus: "delivered",
+    orderStatus: [{ type: "ordered", date: new Date("2026-12-01") }, { type: "delivered", date: new Date("2026-12-04") }] };
+  const item = { _id: "i1" };
+  assert.equal(itemStatus(item, order, [], []).title, "Delivered on");
+  const ret = { _id: "ret1", status: "approved", updatedAt: new Date("2026-12-05"), items: [{ orderItemId: "i1" }], refundId: "rf1" };
+  assert.equal(itemStatus(item, order, [], [ret]).title, "Return approved on");
+  const refund = { _id: "rf1", reason: "return", status: "processed", processedAt: new Date("2026-12-09"), createdAt: new Date("2026-12-06") };
+  const credited = itemStatus(item, order, [refund], [{ ...ret, status: "received" }]);
+  assert.equal(credited.title, "Refund got credited on");
+  assert.equal(credited.code, "refunded");
+  assert.equal(itemStatus({ _id: "other" }, order, [refund], [{ ...ret, status: "received" }]).title, "Delivered on");
 });

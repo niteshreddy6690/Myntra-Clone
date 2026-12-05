@@ -105,6 +105,14 @@ const orderSchema = new mongoose.Schema(
     paymentId: {
       type: String,
     },
+    // How the customer paid, for "refund added to ... card ending 1420". Never full card numbers.
+    paymentMethod: {
+      method: String,
+      network: String,
+      last4: String,
+      bank: String,
+      wallet: String,
+    },
     // Current fulfillment state; orderStatus keeps the customer-visible timeline.
     fulfillmentStatus: {
       type: String,

@@ -41,10 +41,13 @@ const LEASE_MS = 2 * 60 * 1000;
 // Works out the next state from the provider. Pure apart from provider calls.
 const advance = async (refund, gateway) => {
   const next = { status: refund.status, attempt: refund.attempt, providerRefundId: refund.providerRefundId };
+  const referenceOf = (entity) => entity && entity.acquirer_data &&
+    (entity.acquirer_data.arn || entity.acquirer_data.rrn || entity.acquirer_data.utr);
   if (next.providerRefundId) {
     const remote = await gateway.payments.fetchRefund(refund.paymentId, next.providerRefundId);
     if (remote.status === "processed") {
       next.status = "processed";
+      next.bankReference = referenceOf(remote);
     } else if (remote.status === "failed") {
       if (next.attempt + 1 >= MAX_ATTEMPTS) {
         next.status = "failed";
@@ -65,6 +68,7 @@ const advance = async (refund, gateway) => {
     }, `rf_${refund._id}_${next.attempt}`);
     next.providerRefundId = created.id;
     next.status = created.status === "processed" ? "processed" : "pending";
+    next.bankReference = referenceOf(created);
   }
   return next;
 };
@@ -100,6 +104,7 @@ const submitRefund = async (refundId, gateway = getGateway(), now = new Date()) 
   const error = lastError || next.lastError;
   if (error) set.lastError = error; else unset.lastError = "";
   if (next.status === "processed") set.processedAt = new Date();
+  if (next.bankReference) set.bankReference = String(next.bankReference).slice(0, 40);
   const saved = await Refund.findOneAndUpdate(
     { _id: refund._id, lockToken: token },
     { $set: set, $unset: unset },
