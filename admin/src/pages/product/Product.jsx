@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "./product.css";
-import Chart from "../../components/chart/Chart";
 import { Publish } from "@material-ui/icons";
 import { useSelector } from "react-redux";
 import { userRequest } from "../../requestMethods";
@@ -821,7 +820,6 @@ export default function Product() {
   const location = useLocation();
   const productId = location.pathname.split("/")[2];
 
-  const [pStats, setPStats] = useState([]);
 
   const [product, setProduct] = useState(null);
   const [brand, setBrand] = useState(null);
@@ -1101,16 +1099,7 @@ export default function Product() {
     <>
       {product && (
         <div className="product">
-          <div className="productTitleContainer">
-            <h1 className="productTitle">Product</h1>
-            <Link to="/newproduct">
-              <button className="productAddButton">Create new product</button>
-            </Link>
-          </div>
           <div className="productTop">
-            <div className="productTopLeft">
-              <Chart data={pStats} dataKey="Sales" title="Sales Performance" />
-            </div>
             <div className="productTopRight">
               <div className="productInfoTop">
                 <img

@@ -7,7 +7,6 @@ import {
   getDownloadURL,
 } from "firebase/storage";
 import app from "../../firebase";
-import Topbar from "../../components/topbar/Topbar";
 import { addProduct } from "../../redux/apiCalls";
 import { useDispatch } from "react-redux";
 import axios from "axios";

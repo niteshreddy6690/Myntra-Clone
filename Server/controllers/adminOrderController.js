@@ -6,6 +6,11 @@ const catchAsync = require("../utils/catchAsync");
 const ApiError = require("../utils/ApiError");
 const fulfillment = require("../services/fulfillmentServices");
 const refunds = require("../services/refundServices");
+const dashboardService = require("../services/dashboardServices");
+
+const dashboard = catchAsync(async (req, res) => {
+  res.status(200).json(await dashboardService.dashboard());
+});
 
 const page = (req) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
@@ -23,15 +28,27 @@ const listOrders = catchAsync(async (req, res) => {
   const { limit, skip } = page(req);
   const statuses = Object.keys(fulfillment.TRANSITIONS);
   const filter = { paymentStatus: "completed" };
+  if (req.query.user !== undefined) {
+    if (!mongoose.isValidObjectId(req.query.user)) throw new ApiError(400, "Invalid customer");
+    filter.user = req.query.user;
+  }
+  if (req.query.id !== undefined) {
+    if (!mongoose.isValidObjectId(req.query.id)) throw new ApiError(400, "Order id must be 24 characters (0-9, a-f)");
+    filter._id = req.query.id;
+  }
   if (req.query.status !== undefined) {
     if (!statuses.includes(req.query.status)) {
       throw new ApiError(400, `status must be one of: ${statuses.join(", ")}`);
     }
     filter.fulfillmentStatus = req.query.status;
   }
-  const orders = await Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)
-    .select("user items totalAmount amountMinor fulfillmentStatus orderStatus shipment deliveredAt " +
-      "couponCode refundedMinor addressSnapshot createdAt");
+  const [orders, total] = await Promise.all([
+    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)
+      .select("user items totalAmount amountMinor fulfillmentStatus orderStatus shipment deliveredAt " +
+        "couponCode refundedMinor addressSnapshot paymentMethod createdAt"),
+    Order.countDocuments(filter),
+  ]);
+  res.set("X-Total-Count", String(total));
   res.status(200).json(orders);
 });
 
@@ -71,4 +88,4 @@ const retryRefund = catchAsync(async (req, res) => {
   res.status(200).json(await refunds.retryFailedRefund(req.params.id));
 });
 
-module.exports = { listOrders, updateOrderStatus, listReturns, reviewReturn, listRefunds, retryRefund };
+module.exports = { dashboard, listOrders, updateOrderStatus, listReturns, reviewReturn, listRefunds, retryRefund };

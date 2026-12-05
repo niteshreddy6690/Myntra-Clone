@@ -36,8 +36,9 @@ mongoose.set("strictQuery", true);
 // app.use("*",cors());
 
 // enable cors
-app.use(cors());
-app.options("*", cors());
+// X-Total-Count lets admin tables show page counts.
+app.use(cors({ exposedHeaders: ["X-Total-Count"] }));
+app.options("*", cors({ exposedHeaders: ["X-Total-Count"] }));
 
 app.post("/api/payment/webhook", express.raw({ type: "application/json" }), paymentRoutes.webhook);
 app.use(express.json());

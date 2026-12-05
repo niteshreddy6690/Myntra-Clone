@@ -1,62 +1,52 @@
-import Sidebar from "./components/sidebar/Sidebar";
-import Topbar from "./components/topbar/Topbar";
-import "./App.css";
-import Home from "./pages/home/Home";
-import {
-  BrowserRouter as Router,
-  Route,
-  Routes,
-} from "react-router-dom";
-import UserList from "./pages/userList/UserList";
-import User from "./pages/user/User";
-import NewUser from "./pages/newUser/NewUser";
-import ProductList from "./pages/productList/ProductList";
+import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import "./ui/theme.css";
+import AppShell, { RequireAdmin, useTheme } from "./ui/AppShell";
+import { PageHeader } from "./ui/kit";
+import Login from "./screens/Login";
+import Dashboard from "./screens/Dashboard";
+import Orders from "./screens/Orders";
+import Customers from "./screens/Customers";
+import Products from "./screens/Products";
 import Product from "./pages/product/Product";
 import NewProduct from "./pages/newProduct/NewProduct";
-import Login from "./pages/login/Login";
-import VerifyOtp from "./pages/login/VerifyOtp";
 import CreateCategory from "./pages/CreateCategory/CreateCategory.jsx";
 import {
-  Inventory, Promotions, Coupons, Orders, Returns, Refunds, Collections,
+  Inventory, Promotions, Coupons, Returns, Refunds, Collections,
 } from "./pages/commerce/Commerce";
-import { useSelector } from "react-redux";
+
+// Older screens keep their own forms; the wrapper gives them the console's colours and spacing.
+const Legacy = ({ title, description, children }) => (
+  <>
+    <PageHeader title={title} description={description} />
+    <div className="legacy-page">{children}</div>
+  </>
+);
 
 function App() {
-  // const admin = useSelector((state) => state.user.currentUser?.isAdmin);
-  const admin = true;
+  const { theme, toggle } = useTheme();
   return (
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/VerifyOtp" element={<VerifyOtp />} />
+        <Route element={<RequireAdmin><AppShell theme={theme} toggleTheme={toggle} /></RequireAdmin>}>
+          <Route index element={<Dashboard />} />
+          <Route path="orders" element={<Orders />} />
+          <Route path="returns" element={<Legacy title="Returns" description="Approve, reject and receive return requests."><Returns /></Legacy>} />
+          <Route path="refunds" element={<Legacy title="Refunds" description="Refunds sent to Razorpay. Retry the ones that failed."><Refunds /></Legacy>} />
+          <Route path="products" element={<Products />} />
+          <Route path="products/new" element={<Legacy title="Add product"><NewProduct /></Legacy>} />
+          <Route path="product/:productId" element={<Legacy title="Edit product"><Product /></Legacy>} />
+          <Route path="inventory" element={<Legacy title="Inventory" description="Sizes, prices and stock for each product."><Inventory /></Legacy>} />
+          <Route path="categories" element={<Legacy title="Categories"><CreateCategory /></Legacy>} />
+          <Route path="listing-pages" element={<Legacy title="Listing pages" description="Saved filters behind store URLs such as /men-tshirts."><Collections /></Legacy>} />
+          <Route path="promotions" element={<Legacy title="Sales" description="Scheduled discounts on products or categories."><Promotions /></Legacy>} />
+          <Route path="coupons" element={<Legacy title="Coupons"><Coupons /></Legacy>} />
+          <Route path="customers" element={<Customers />} />
+          <Route path="newproduct" element={<Navigate to="/products/new" replace />} />
+          <Route path="category" element={<Navigate to="/categories" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
       </Routes>
-      {admin && (
-        <>
-          <div>
-            <Topbar />
-            <div className="container">
-              <Sidebar />
-              <Routes>
-                <Route exact path="/" element={<Home />} />
-                <Route path="/users" element={<UserList />} />
-                <Route path="/user/:userId" element={<User />} />
-                <Route path="/newUser" element={<NewUser />} />
-                <Route path="/products" element={<ProductList />} />
-                <Route path="/product/:productId" element={<Product />} />
-                <Route path="/newproduct" element={<NewProduct />} />
-                <Route path="/category" element={<CreateCategory />} />
-                <Route path="/inventory" element={<Inventory />} />
-                <Route path="/orders" element={<Orders />} />
-                <Route path="/returns" element={<Returns />} />
-                <Route path="/refunds" element={<Refunds />} />
-                <Route path="/promotions" element={<Promotions />} />
-                <Route path="/coupons" element={<Coupons />} />
-                <Route path="/listing-pages" element={<Collections />} />
-              </Routes>
-            </div>
-          </div>
-        </>
-      )}
     </Router>
   );
 }

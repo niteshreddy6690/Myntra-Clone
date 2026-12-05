@@ -42,7 +42,8 @@ const Page = ({ title, children }) => (
 // ---------- Inventory ----------
 
 export const Inventory = () => {
-  const [productId, setProductId] = useState("");
+  const [productId, setProductId] = useState(() => new URLSearchParams(window.location.search).get("product") || "");
+  const [products, setProducts] = useState([]);
   const [variants, setVariants] = useState(null);
   const [message, setMessage] = useState("");
   const [form, setForm] = useState({ size: "", color: "", sku: "", mrp: "", selling: "" });
@@ -51,9 +52,13 @@ export const Inventory = () => {
 
   const setAdjustField = (id, field, value) => setAdjust({ ...adjust, [id]: { ...adjust[id], [field]: value } });
 
+  useEffect(() => {
+    request.get("/products").then((res) => setProducts(res.data)).catch((error) => setMessage(errorText(error)));
+  }, []);
+
   const load = async () => {
     if (!/^[a-f0-9]{24}$/i.test(productId)) {
-      setMessage("Enter a valid product id (copy it from the Products page).");
+      setVariants(null);
       return;
     }
     try {
@@ -63,6 +68,8 @@ export const Inventory = () => {
       setMessage(errorText(error));
     }
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [productId]);
 
   const create = async (event) => {
     event.preventDefault();
@@ -117,10 +124,13 @@ export const Inventory = () => {
 
   return (
     <Page title="Inventory">
-      <form className="commerceRow" onSubmit={(e) => { e.preventDefault(); load(); }}>
-        <input placeholder="Product id" value={productId} onChange={(e) => setProductId(e.target.value.trim())} />
-        <button type="submit">Load variants</button>
-      </form>
+      <div className="commerceRow">
+        <label htmlFor="inventory-product">Product</label>
+        <select id="inventory-product" value={productId} onChange={(e) => setProductId(e.target.value)}>
+          <option value="">{products.length ? "Choose a product" : "Loading products..."}</option>
+          {products.map((p) => <option key={p._id} value={p._id}>{`${p.brand} · ${p.description}`}</option>)}
+        </select>
+      </div>
       <Message text={message} />
       {variants ? (
         <>
