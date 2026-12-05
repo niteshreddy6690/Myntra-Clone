@@ -28,6 +28,7 @@
     "otp-generator": "^4.0.0",
     "razorpay": "^2.8.6",
     "slugify": "^1.6.5",
-    "string-similarity": "^4.0.4"
+    "string-similarity": "^4.0.4",
+    "zod": "^3.25.76"
   }
 }

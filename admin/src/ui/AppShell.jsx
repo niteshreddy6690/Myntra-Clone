@@ -78,6 +78,12 @@ const AppShell = ({ theme, toggleTheme }) => {
   const adminName = window.localStorage.getItem("adminName") || "Admin";
 
   useEffect(() => { setNavOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setNavOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [navOpen]);
 
   const logout = async () => {
     await signOut();
@@ -88,10 +94,13 @@ const AppShell = ({ theme, toggleTheme }) => {
     <div className="shell">
       {navOpen ? <button type="button" className="nav-scrim" aria-label="Close menu" onClick={() => setNavOpen(false)} /> : null}
       <nav className={`shell-nav${navOpen ? " open" : ""}`} aria-label="Main">
-        <NavLink to="/" className="shell-brand">
-          <strong>Myntra Clone</strong>
-          <span>Admin</span>
-        </NavLink>
+        <div className="nav-top">
+          <NavLink to="/" className="shell-brand">
+            <strong>Myntra Clone</strong>
+            <span>Admin</span>
+          </NavLink>
+          <button type="button" className="btn btn-quiet btn-sm nav-close" onClick={() => setNavOpen(false)}>Close</button>
+        </div>
         {NAV.map((group) => (
           <div className="nav-group" key={group.title}>
             <h2>{group.title}</h2>

@@ -29,7 +29,8 @@
     "recharts": "^2.0.9",
     "redux-persist": "^6.0.0",
     "timeago.js": "^4.0.2",
-    "web-vitals": "^1.0.1"
+    "web-vitals": "^1.0.1",
+    "zod": "^3.25.76"
   },
   "scripts": {
     "start": "react-scripts start",

@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { DataState, EmptyState, Money, PageHeader, Panel, StatusChip, formatDate, useApi } from "../ui/kit";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const Change = ({ percent }) => {
   if (percent === null || percent === undefined) return <span className="kpi-note">No data for last month</span>;
@@ -20,7 +19,7 @@ const Attention = ({ to, count, label }) => (
 const Dashboard = () => {
   const api = useApi("/admin/dashboard");
   const d = api.data;
-  const chart = (d?.monthly || []).map((m) => ({ ...m, label: `${MONTHS[m.month - 1]} ${String(m.year).slice(2)}` }));
+  const chart = (d?.monthly || []).map((m) => ({ ...m, label: `${m.month} ${String(m.year).slice(2)}` }));
 
   return (
     <>

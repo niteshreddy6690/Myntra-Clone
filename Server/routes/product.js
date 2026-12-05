@@ -1,3 +1,4 @@
+const { validate, productSchema, productUpdateSchema } = require("../validators/catalogSchemas");
 const router = require("express").Router();
 const Product = require("../models/Product");
 const Category = require("../models/Category");
@@ -63,19 +64,19 @@ router.get("/search/autosuggest", catchAsync(async (req, res) => {
 }));
 
 // create product
-router.post("/", authorize(roles.admin), async (req, res) => {
+router.post("/", authorize(roles.admin), validate(productSchema), async (req, res) => {
   const newProduct = new Product(req.body);
 
   try {
     const savedProduct = await newProduct.save();
     res.status(200).json(savedProduct);
   } catch (err) {
-    return res.status(500).json(err);
+    return res.status(500).json({ message: "Couldn't save the product" });
   }
 });
 
 // UPDATE PRODUCT
-router.put("/:id", authorize(roles.admin), productController.updateProductByProductId);
+router.put("/:id", authorize(roles.admin), validate(productUpdateSchema), productController.updateProductByProductId);
 
 // delete Product
 router.delete(

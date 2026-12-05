@@ -319,6 +319,33 @@ Run focused backend tests with `cd Server && npm test`. Use provider test mode
 to verify payment capture, duplicate callbacks, signed webhook recovery and
 MongoDB transaction behavior in staging before enabling real payments.
 
+## Admin console
+
+The admin app (`admin/`, `PORT=3001 npm start`) signs in with the same mobile
+number and one-time code as the store, and only accounts whose `role` is
+`ADMIN` get in. While SMS isn't connected, the server returns the code and the
+login screen offers it.
+
+| Screen | What it does |
+|---|---|
+| Dashboard | This month's revenue, orders and refunds against last month, a 12-month revenue chart, and counts of orders to pack, returns to review, failed refunds and low stock |
+| Orders | Status tabs, order ID search, and a detail panel to pack, ship (carrier and tracking number) or cancel |
+| Returns / Refunds | Approve, reject or receive returns; retry failed Razorpay refunds |
+| Products | Search and filter, then add or edit in one form with image upload, sizes, discount and a storefront preview |
+| Inventory | Pick a product, add sizes with prices, adjust stock with a reason, and see each change |
+| Categories | Expandable tree with product counts. Categories with products or sub-categories can't be deleted |
+| Sales / Coupons | Schedule discounts for chosen categories or products, filter by live, scheduled or ended |
+| Listing pages | Saved filters behind store URLs such as `/men-tshirts` |
+| Customers | Search customers and open their paid orders |
+
+Forms are validated with [zod](https://zod.dev) in the browser, and the server
+validates product and category writes with zod as well
+(`Server/validators/catalogSchemas.js`), so bad data is rejected even when it
+doesn't come from the admin app. Products store `price` as the original price
+and `mrp` as the price after `discountPercentage`, which is what the storefront
+shows. The console has light and dark themes and follows the system setting
+until you choose one.
+
 ## Authors
 
 - [@Nitesh S](https://github.com/niteshreddy6690/)

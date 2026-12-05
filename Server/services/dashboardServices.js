@@ -63,7 +63,8 @@ const dashboard = async (now = new Date()) => {
       { $group: { _id: { $ifNull: ["$fulfillmentStatus", "ordered"] }, count: { $sum: 1 } } },
     ]),
     Order.find(PAID).sort({ createdAt: -1 }).limit(8)
-      .select("addressSnapshot.name amountMinor totalAmount fulfillmentStatus orderStatus items createdAt").lean(),
+      .select("user addressSnapshot.name amountMinor totalAmount fulfillmentStatus orderStatus items createdAt")
+      .populate("user", "name phonenumber").lean(),
     User.find({}).sort({ createdAt: -1 }).limit(6).select("name phonenumber createdAt").lean(),
     ReturnRequest.countDocuments({ status: { $in: ["requested", "approved"] } }),
     Refund.countDocuments({ status: "failed" }),
@@ -109,7 +110,9 @@ const dashboard = async (now = new Date()) => {
     monthly: [...months.values()],
     latestOrders: latestOrders.map((order) => ({
       id: order._id,
-      customer: order.addressSnapshot ? order.addressSnapshot.name : "Customer",
+      // Older orders have no address snapshot, so fall back to the account's name or phone ending.
+      customer: (order.addressSnapshot && order.addressSnapshot.name) || (order.user && order.user.name) ||
+        (order.user && order.user.phonenumber ? `Phone ending ${String(order.user.phonenumber).slice(-4)}` : "Deleted account"),
       items: (order.items || []).reduce((sum, item) => sum + (item.purchasedQty || 0), 0),
       amount: (order.amountMinor !== undefined ? order.amountMinor : Math.round((order.totalAmount || 0) * 100)) / 100,
       status: latestStatus(order),

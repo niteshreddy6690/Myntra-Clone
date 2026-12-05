@@ -60,7 +60,7 @@ const Products = () => {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Product</th><th>Category</th><th>Gender</th><th className="num">MRP</th><th className="num">Price</th><th>Stock</th><th /></tr>
+                <tr><th>Product</th><th>Category</th><th>Gender</th><th className="num">Price</th><th>Stock</th><th /></tr>
               </thead>
               <tbody>
                 {rows.slice(0, limit).map((p) => (
@@ -75,8 +75,11 @@ const Products = () => {
                     </td>
                     <td>{p.categories?.name || "-"}</td>
                     <td className="capitalize">{p.gender}</td>
-                    <td className="num">{p.mrp ? <Money value={p.mrp} /> : "-"}</td>
-                    <td className="num"><Money value={p.price} /></td>
+                    <td className="num">
+                      {/* `price` is the original price; `mrp` holds the price after discount. */}
+                      <Money value={p.mrp || p.price} />
+                      {p.discountPercentage ? <span className="sub"><s>{`₹${p.price}`}</s>{` ${p.discountPercentage}% off`}</span> : null}
+                    </td>
                     <td>{p.inStock === false ? <StatusChip status="cancelled" label="Out of stock" /> : <StatusChip status="active" label="In stock" />}</td>
                     <td>
                       <span className="row-gap">
