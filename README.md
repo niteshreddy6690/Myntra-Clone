@@ -319,6 +319,16 @@ Run focused backend tests with `cd Server && npm test`. Use provider test mode
 to verify payment capture, duplicate callbacks, signed webhook recovery and
 MongoDB transaction behavior in staging before enabling real payments.
 
+## Shopping without signing in
+
+Shoppers can add items to the bag before logging in. The bag is kept in the
+browser (`guestCart` in localStorage) and priced by `POST /api/carts/guest`,
+which uses the same pricing and sale rules as a signed-in cart and saves
+nothing. Coupons and placing the order need a login. After the OTP login,
+`POST /api/carts/merge` adds the browser bag to the account's cart: same product
+and size are combined (max 10 each), unavailable items are skipped and reported,
+and the shopper returns to the bag.
+
 ## Admin console
 
 The admin app (`admin/`, `PORT=3001 npm start`) signs in with the same mobile

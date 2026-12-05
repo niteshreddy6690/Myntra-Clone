@@ -131,6 +131,7 @@ const Navbar = () => {
   };
   useEffect(() => {
     const token = LocalStorageService.getAccessToken();
+    if (!token) dispatch(fetchCartItems());
     if (token) {
       var decoded = jwt_decode(token);
       console.log(decoded);

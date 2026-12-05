@@ -34,6 +34,7 @@ const CartCmp = ({
   onRemoveCoupon,
   disableSizeModal = false,
 }) => {
+  const isGuest = Boolean(products?.cart?.guest);
   const [isSetSize, SetSize] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -196,7 +197,10 @@ const CartCmp = ({
                       </button>
                     </div>
                   ) : (
-                    <form className="priceDetail-base-row" onSubmit={submitCoupon}>
+isGuest ? (
+                    <p className="priceDetail-base-row" style={{ fontSize: "13px" }}>Log in to apply a coupon.</p>
+                  ) : (
+                                        <form className="priceDetail-base-row" onSubmit={submitCoupon}>
                       <input
                         aria-label="Coupon code"
                         placeholder="Enter coupon code"
@@ -213,6 +217,7 @@ const CartCmp = ({
                         {couponBusy ? "Applying..." : "Apply"}
                       </button>
                     </form>
+                  )
                   )}
                   {couponError ? (
                     <div className="priceDetail-base-row" role="alert" style={{ color: "#ff3f6c" }}>
@@ -245,7 +250,8 @@ const CartCmp = ({
                     PLACE ORDER
                   </PlaceOrderButton>
                 ) : (
-                  <NavLink to={"/checkout/payment"} style={{ color: "white" }}>
+                  <NavLink to={isGuest ? "/login" : "/checkout/payment"} style={{ color: "white" }}
+                    onClick={() => { if (isGuest) sessionStorage.setItem("afterLogin", "/checkout/cart"); }}>
                     <PlaceOrderButton>PLACE ORDER</PlaceOrderButton>
                   </NavLink>
                 )}

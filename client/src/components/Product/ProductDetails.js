@@ -226,9 +226,7 @@ const ProductDetails = () => {
     if (!selectedSize) {
       setIsNotSizeSelected(true);
     }
-    if (!currentUser && selectedSize) {
-      navigate("/login");
-    } else {
+    {
       const { _id } = product;
       if (selectedSize) {
         try {

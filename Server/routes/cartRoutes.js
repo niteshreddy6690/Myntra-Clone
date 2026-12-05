@@ -5,6 +5,8 @@ const { roles } = require("../utils/Constants");
 const cartController = require("../controllers/cartController");
 const { authorize } = require("../middleware/verifyToken");
 
+router.post("/guest", cartController.guestCart);
+router.post("/merge", authorize(), cartController.mergeGuestCart);
 router.post("/", authorize(), cartController.addItemToCart);
 router.get("/", authorize(), cartController.getCart);
 router.delete("/empty-cart", authorize(roles.admin), cartController.emptyCart);

@@ -158,7 +158,7 @@ function App() {
           <Route path="/toast" element={<Toast />} /> */}
             <Route
               path="/checkout/cart"
-              element={isAuthenticated ? <Cart /> : <Navigate to="/login" />}
+              element={<Cart />}
             />
             <Route
               path="/checkout/payment"

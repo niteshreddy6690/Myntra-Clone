@@ -6,8 +6,35 @@ const inventory = require("../services/inventoryServices");
 const checkoutService = require("../services/checkoutServices");
 const couponService = require("../services/couponServices");
 const { createRateLimiter } = require("../utils/rateLimit");
+const { z } = require("zod");
 
 const couponAttemptAllowed = createRateLimiter({ windowMs: 60 * 1000, max: 10 });
+const guestQuoteAllowed = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+
+const MAX_LINE_QTY = 10;
+const guestItems = z.object({
+  items: z.array(z.object({
+    productId: z.string().regex(/^[a-f0-9]{24}$/i, "Invalid product"),
+    size: z.string().trim().min(1).max(12),
+    quantity: z.number().int().min(1).max(MAX_LINE_QTY),
+  })).max(50, "Too many items in the bag"),
+});
+
+// Same key the browser uses for a guest line, so the bag can match prices to lines.
+const guestLineId = (item) => `g-${item.productId}-${item.size}`;
+
+// Keeps one line per product and size, adding up quantities.
+const combineLines = (items) => {
+  const lines = new Map();
+  for (const item of items) {
+    const key = guestLineId(item);
+    const existing = lines.get(key);
+    lines.set(key, existing
+      ? { ...existing, quantity: Math.min(MAX_LINE_QTY, existing.quantity + item.quantity) }
+      : { ...item });
+  }
+  return [...lines.values()];
+};
 
 // Server-calculated prices for an active cart, aligned to cart lines by item id.
 const quotedCart = async (cart, userId) => {
@@ -323,7 +350,84 @@ const removeCoupon = async (req, res) => {
   }
 };
 
+// Prices a bag kept in the browser before sign-in. Nothing is saved.
+const guestCart = async (req, res) => {
+  try {
+    if (!guestQuoteAllowed(req.ip)) throw new ApiError(429, "Too many requests. Try again in a minute");
+    const parsed = guestItems.safeParse(req.body || {});
+    if (!parsed.success) throw new ApiError(400, parsed.error.issues[0].message);
+    const lines = combineLines(parsed.data.items);
+    const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } })
+      .select({ __v: 0, createdAt: 0, updatedAt: 0, reviews: 0 }).lean();
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+    // Lines for deleted products are dropped and reported so the browser can forget them.
+    const removed = lines.filter((l) => !byId.has(l.productId)).map(guestLineId);
+    const items = lines.filter((l) => byId.has(l.productId)).map((l) => ({
+      _id: guestLineId(l), productId: byId.get(l.productId), size: l.size, quantity: l.quantity,
+    }));
+    const cart = { items, guest: true };
+    if (!items.length) return res.status(200).json({ cart, removed, totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0 });
+    try {
+      return res.status(200).json({ cart, removed, ...(await quotedCart(cart, undefined)) });
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      return res.status(200).json({
+        cart, removed, totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0, quoteError: err.message,
+      });
+    }
+  } catch (err) {
+    return sendError(res, err, "Guest cart failed:");
+  }
+};
+
+// Adds the guest bag to the signed-in user's cart after login.
+const mergeGuestCart = async (req, res) => {
+  const userId = req.user.id;
+  try {
+    const parsed = guestItems.safeParse(req.body || {});
+    if (!parsed.success) throw new ApiError(400, parsed.error.issues[0].message);
+    const lines = combineLines(parsed.data.items);
+    let cart = await cartService.cart(userId);
+    // A cart locked for payment is left alone; the guest items stay in the browser.
+    if (cart && cart.status === "checkout") {
+      return res.status(409).json({ message: "Finish or cancel your pending payment before adding these items" });
+    }
+    const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } }).select("size inStock color").lean();
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+    const skipped = [];
+    const toAdd = [];
+    for (const line of lines) {
+      const product = byId.get(line.productId);
+      if (!product || product.inStock === false || !(product.size || []).includes(line.size)) {
+        skipped.push(guestLineId(line));
+        continue;
+      }
+      let variant = null;
+      if (inventory.variantsEnforced()) {
+        variant = await inventory.resolveVariant({ productId: line.productId, size: line.size, color: product.color });
+      }
+      toAdd.push({ ...line, variantId: variant ? variant._id : undefined });
+    }
+    if (!cart && toAdd.length) {
+      cart = await cartService.addItem({ user: userId, items: [] });
+    }
+    for (const line of toAdd) {
+      const existing = cart.items.find((item) =>
+        String(item.productId && item.productId._id ? item.productId._id : item.productId) === line.productId && item.size === line.size);
+      if (existing) existing.quantity = Math.min(MAX_LINE_QTY, existing.quantity + line.quantity);
+      else cart.items.push({ productId: line.productId, size: line.size, quantity: line.quantity, variantId: line.variantId });
+    }
+    if (cart && toAdd.length) await cart.save();
+    return res.status(200).json({ added: toAdd.length, skipped });
+  } catch (err) {
+    if (err.name === "VersionError") return res.status(409).json({ message: "Your cart changed. Please try again" });
+    return sendError(res, err, "Guest cart merge failed:");
+  }
+};
+
 module.exports = {
+  guestCart,
+  mergeGuestCart,
   applyCoupon,
   removeCoupon,
   addItemToCart,

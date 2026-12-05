@@ -40,8 +40,8 @@ export const removeCartItem = createAsyncThunk(
           theme: "colored",
           icon: () => (
             <img
-              src={response?.data?.deletedProduct?.productId?.images[0].url}
-              alt={response?.data?.deletedProduct?.productId?.images[0]?.name}
+              src={response?.data?.deletedProduct?.productId?.images?.[0]?.url}
+              alt=""
               style={{ height: "30px", width: "30px", objectFit: "center" }}
             />
           ),
@@ -74,13 +74,13 @@ export const addItemToBag = createAsyncThunk(
           draggable: true,
           progress: undefined,
           theme: "colored",
-          icon: () => (
+          icon: response?.data?.productDetails?.images?.[0]?.url ? () => (
             <img
-              src={response?.data?.productDetails?.images[0].url}
-              alt={response.data?.productDetails?.images[0].name}
+              src={response.data.productDetails.images[0].url}
+              alt=""
               style={{ height: "30px", width: "30px", objectFit: "contain" }}
             />
-          ),
+          ) : undefined,
         });
       if (response?.data) {
         dispatch(fetchCartItems());

@@ -6,6 +6,9 @@ import MobileVerify from "../Assets/Images/mobile-verification.webp";
 import LocalStorageService from "../api/localStorage";
 import { request } from "../api/axios";
 import Navbar from "../components/Navbar/Navbar";
+import { useDispatch } from "react-redux";
+import { mergeGuestCart } from "../redux/api";
+import { fetchCartItems } from "../redux/features/cart/cartSlice";
 const BACKSPACE = 8;
 const LEFT_ARROW = 37;
 const RIGHT_ARROW = 39;
@@ -99,6 +102,7 @@ const VerifyOtp = () => {
   const [Timer, setTimer] = useState(30);
   const inputsRef = useRef([]);
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   const phoneNumber = localStorage.getItem("mobileNumber");
   const handler = (idx) => (e) => {
@@ -115,11 +119,23 @@ const VerifyOtp = () => {
           otp: otp,
           phoneNumber,
         })
-        .then((response) => {
+        .then(async (response) => {
           LocalStorageService.setToken(response?.data);
           localStorage.setItem("user", JSON.stringify(response?.data?.user));
+          // Items added before signing in move into the account's bag.
+          try {
+            const merged = await mergeGuestCart();
+            if (merged?.skipped?.length) {
+              alert(`${merged.skipped.length} item(s) from your bag are no longer available and were removed.`);
+            }
+          } catch (mergeError) {
+            console.error("Couldn't move your bag", mergeError);
+          }
+          dispatch(fetchCartItems());
+          const afterLogin = sessionStorage.getItem("afterLogin");
+          sessionStorage.removeItem("afterLogin");
           if (response?.data?.user?.isExistingUser) {
-            navigate("/");
+            navigate(afterLogin || "/");
           } else {
             navigate("/createaccount");
           }
