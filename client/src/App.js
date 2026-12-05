@@ -30,6 +30,7 @@ import ListOfProducts from "./pages/ListOfProducts";
 import Toast from "./pages/Toast";
 import MyMainPage from "./pages/My/MyMainPage";
 import MyOrders from "./pages/My/MyOrders";
+import OrderDetails from "./pages/My/OrderDetails";
 import OverView from "./pages/My/OverView";
 import ProfileEdit from "./pages/My/ProfileEdit";
 import Checkout from "./pages/Checkout";
@@ -143,6 +144,7 @@ function App() {
               }
             >
               <Route path="orders" element={<MyOrders />} />
+              <Route path="orders/:orderId" element={<OrderDetails />} />
               <Route path="dashboard" element={<OverView />} />
               <Route path="profile/edit" element={<ProfileEdit />} />
               <Route path="address" element={<MyAddress />} />
@@ -156,7 +158,7 @@ function App() {
           <Route path="/toast" element={<Toast />} /> */}
             <Route
               path="/checkout/cart"
-              element={isAuthenticated ? <Cart /> : <Navigate to="/login" />}
+              element={<Cart />}
             />
             <Route
               path="/checkout/payment"

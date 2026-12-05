@@ -54,17 +54,39 @@ const Cart = () => {
       // SetUpdatedSize(updatedSizeAndQuantity.data);
 
       //
-      dispatch(
+      await dispatch(
         updateSizeAndQuantityOfProductInBag({
           productId,
           selectedSize,
           productGId,
           productQnt,
         })
-      ).then((res) => {
-        getCart();
-      });
-    } catch (error) {}
+      ).unwrap();
+      getCart();
+    } catch (error) {
+      toast(typeof error === "string" ? error : "Unable to update your cart", { type: "error" });
+    }
+  };
+
+  // Returns an error message, or nothing on success.
+  const applyCoupon = async (code) => {
+    try {
+      await request.post("/carts/coupon", { code });
+      getCart();
+      return "";
+    } catch (error) {
+      return error.response?.data?.message || "Unable to apply this coupon";
+    }
+  };
+
+  const removeCoupon = async () => {
+    try {
+      await request.delete("/carts/coupon");
+      getCart();
+      return "";
+    } catch (error) {
+      return error.response?.data?.message || "Unable to remove this coupon";
+    }
   };
 
   const getCart = async () => {
@@ -82,6 +104,9 @@ const Cart = () => {
         actualTotal: cartItems?.actualTotal,
         totalMRP: cartItems?.totalMRP,
         discountedMRP: cartItems?.discountedMRP,
+        couponDiscount: cartItems?.couponDiscount,
+        coupon: cartItems?.coupon,
+        quoteError: cartItems?.quoteError,
       });
     }
   }, [cartItems]);
@@ -114,6 +139,8 @@ const Cart = () => {
           prices={prices}
           handelDelete={handelDelete}
           handelUpdateSizeAndQuantity={handelUpdateSizeAndQuantity}
+          onApplyCoupon={applyCoupon}
+          onRemoveCoupon={removeCoupon}
         />
       )}
     </div>

@@ -29,6 +29,11 @@ const ProductSchema = new mongoose.Schema({
   inStock: { type: Boolean, default: true },
 });
 
+// Listing pages filter by category and gender and sort by price, discount or newest.
+ProductSchema.index({ categories: 1, gender: 1, mrp: 1 });
+ProductSchema.index({ brand: 1 });
+ProductSchema.index({ gender: 1, discountPercentage: -1 });
+
 ProductSchema.pre("save", function (next) {
   if (this.price)
     // do stuff

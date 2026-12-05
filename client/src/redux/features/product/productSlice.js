@@ -23,19 +23,17 @@ export const fetchProductById = createAsyncThunk(
 );
 
 
-export const fetchProductByCategory=createAsyncThunk("product/",
-async({ category,params}) =>{
-  try{
-    
-    
-    const response = await api.getProdUctByCategory({ category, selectedFilters:params });
-    
-    return response.data;
+export const fetchProductByCategory = createAsyncThunk(
+  "product/byCategory",
+  async ({ category, params }, { rejectWithValue }) => {
+    try {
+      const response = await api.getProdUctByCategory({ category, selectedFilters: params });
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.message || "Unable to load products");
+    }
   }
-  catch(error){
-
-  }
-} )
+);
 
 
 const productSlice = createSlice({
@@ -67,6 +65,7 @@ const productSlice = createSlice({
     builder.addCase(fetchProductByCategory.rejected, (state, action) => {
       state.isLoading = false;
       state.isError = true;
+      state.message = action.payload || action.error.message;
     });
   },
 });

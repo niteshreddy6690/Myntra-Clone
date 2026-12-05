@@ -2,47 +2,27 @@ const Category = require("../models/Category");
 const catchAsync = require("../utils/catchAsync");
 const slugify = require("slugify");
 const mongoose = require("mongoose");
-const { resendOtp } = require("./authController");
+const Product = require("../models/Product");
+const ApiError = require("../utils/ApiError");
 
 const createCategory = catchAsync(async (req, res) => {
-  
   const { name, namepath, parentId, categoryTypes } = req.body;
-  const categoryObject = {
+  const parent = parentId || null;
+  if (parent && !(await Category.exists({ _id: parent }))) {
+    throw new ApiError(400, "Parent category doesn't exist");
+  }
+  const duplicate = await Category.findOne({ name: name.toLowerCase(), parentId: parent });
+  if (duplicate) throw new ApiError(409, `"${name}" already exists here`);
+  if (await Category.exists({ namepath: namepath.toLowerCase() })) {
+    throw new ApiError(409, `URL name "${namepath.toLowerCase()}" is already used`);
+  }
+  const created = await Category.create({
     name: name.toLowerCase(),
     namepath: namepath.toLowerCase(),
-    categoryTypes,
-  };
-  
-  if (parentId) {
-    categoryObject.parentId = mongoose.Types.ObjectId(parentId);
-  }
-  let createdCategory;
-  const categories = await Category.find({});
-
-  if (categories.length > 0) {
-    let checking = false;
-    for (let i = 0; i < categories.length; i++) {
-      if (
-        categories[i]["name"].toLowerCase() === req.body.name.toLowerCase() &&
-        categories[i]["parentId"] == req.body.parentId.trim
-      ) {
-        checking = true;
-        break;
-      }
-    }
-    if (checking == false) {
-      createdCategory = await Category.create(categoryObject);
-    } else {
-      return res.status(200).json({ Message: "category already exist" });
-    }
-  } else {
-    createdCategory = await Category.create(categoryObject);
-  }
-
-  //   
-  res.status(200).send(createdCategory);
-  //    await new Category(data).save();\
-  //   return await new Category(data).save();
+    categoryTypes: categoryTypes || [],
+    ...(parent ? { parentId: mongoose.Types.ObjectId(parent) } : {}),
+  });
+  res.status(201).send(created);
 });
 // const getCategory = catchAsync(async (req, res) => {});
 
@@ -88,22 +68,20 @@ const getCategory = catchAsync(async (req, res) => {
   
 });
 
-const deleteCategories = async (req, res) => {
+// Only empty categories can be removed, so no product or sub-category is left pointing at nothing.
+const deleteCategories = catchAsync(async (req, res) => {
   const { id } = req.params;
-
-  const deleteCategory = await Category.findOneAndDelete({
-    _id: id,
-  });
-  if (!deleteCategory) {
-    return res.status(404).send({ message: "Category not Exist" });
-  }
-  res.status(200).send(deleteCategory);
-  //   if (deletedCategories.length == ids.length) {
-  //     res.status(201).json({ message: "Categories removed" });
-  //   } else {
-  //     res.status(400).json({ message: "Something went wrong" });
-  //   }
-};
+  if (!mongoose.isValidObjectId(id)) throw new ApiError(400, "Invalid category");
+  const [children, products] = await Promise.all([
+    Category.countDocuments({ parentId: id }),
+    Product.countDocuments({ categories: id }),
+  ]);
+  if (children) throw new ApiError(409, `Remove its ${children} sub-categor${children === 1 ? "y" : "ies"} first`);
+  if (products) throw new ApiError(409, `${products} product${products === 1 ? " uses" : "s use"} this category. Move them first`);
+  const deleted = await Category.findByIdAndDelete(id);
+  if (!deleted) throw new ApiError(404, "Category doesn't exist");
+  res.status(200).send(deleted);
+});
 
 module.exports = {
   createCategory,

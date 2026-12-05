@@ -213,7 +213,7 @@ const ProductDetails = () => {
         if (isFulfilled(action)) {
           checkProductInWishlist(action.payload._id);
           setProduct(action.payload);
-          setSizes(action.payload.size);
+          setSizes(action.payload.availableSizes || action.payload.size);
           getReview();
         }
       } catch (err) {}
@@ -226,9 +226,7 @@ const ProductDetails = () => {
     if (!selectedSize) {
       setIsNotSizeSelected(true);
     }
-    if (!currentUser && selectedSize) {
-      navigate("/login");
-    } else {
+    {
       const { _id } = product;
       if (selectedSize) {
         try {

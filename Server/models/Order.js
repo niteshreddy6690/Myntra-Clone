@@ -62,6 +62,20 @@ const orderSchema = new mongoose.Schema(
         selectedSize: {
           type: String,
         },
+        variantId: { type: mongoose.Schema.Types.ObjectId, ref: "ProductVariant" },
+        promotionId: { type: mongoose.Schema.Types.ObjectId, ref: "Promotion" },
+        promotionDiscountMinor: { type: Number },
+        couponDiscountMinor: { type: Number },
+        // Amount paid for this line after all discounts; the basis for refunds.
+        lineTotalMinor: { type: Number },
+        // Units claimed by open or completed returns, and units/amount already refunded.
+        returnQty: { type: Number, default: 0 },
+        refundedQty: { type: Number, default: 0 },
+        refundedMinor: { type: Number, default: 0 },
+        sku: { type: String },
+        color: { type: String },
+        brand: { type: String },
+        description: { type: String },
       },
     ],
     paymentStatus: {
@@ -77,7 +91,7 @@ const orderSchema = new mongoose.Schema(
       {
         type: {
           type: String,
-          enum: ["ordered", "packed", "shipped", "delivered"],
+          enum: ["ordered", "packed", "shipped", "delivered", "cancelled"],
         },
         date: {
           type: Date,
@@ -91,8 +105,84 @@ const orderSchema = new mongoose.Schema(
     paymentId: {
       type: String,
     },
+    // How the customer paid, for "refund added to ... card ending 1420". Never full card numbers.
+    paymentMethod: {
+      method: String,
+      network: String,
+      last4: String,
+      bank: String,
+      wallet: String,
+    },
+    // Current fulfillment state; orderStatus keeps the customer-visible timeline.
+    fulfillmentStatus: {
+      type: String,
+      enum: ["ordered", "packed", "shipped", "delivered", "cancelled"],
+    },
+    statusHistory: [
+      {
+        status: String,
+        at: Date,
+        actor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        note: String,
+      },
+    ],
+    shipment: {
+      carrier: String,
+      trackingNumber: String,
+      shippedAt: Date,
+    },
+    deliveredAt: { type: Date },
+    orderCancelledAt: { type: Date },
+    orderCancelReason: { type: String },
+    // Total refunded or being refunded to the customer, in paise.
+    refundedMinor: { type: Number, default: 0 },
+    checkoutCartId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "cart",
+    },
+    razorpayOrderId: { type: String },
+    checkoutExpiresAt: { type: Date },
+    cancelledAt: { type: Date },
+    cancelReason: { type: String },
+    cancelledCheckoutCartId: { type: mongoose.Schema.Types.ObjectId },
+    refundPaymentId: { type: String },
+    refundId: { type: String },
+    refundStatus: { type: String, enum: ["pending", "processed"] },
+    refundRequestedAt: { type: Date },
+    recoveryAttemptedAt: { type: Date },
+    amountMinor: { type: Number },
+    promotionDiscountMinor: { type: Number },
+    couponId: { type: mongoose.Schema.Types.ObjectId, ref: "Coupon" },
+    couponCode: { type: String },
+    couponDiscountMinor: { type: Number },
+    couponStatus: { type: String, enum: ["claimed", "redeemed", "released"] },
+    currency: { type: String },
+    originalTotal: { type: Number },
+    addressSnapshot: {
+      name: String,
+      mobileNumber: String,
+      pinCode: String,
+      locality: String,
+      streetAddress: String,
+      city: String,
+      state: String,
+      landmark: String,
+    },
   },
   { timestamps: true }
+);
+
+orderSchema.index(
+  { checkoutCartId: 1 },
+  { unique: true, partialFilterExpression: { checkoutCartId: { $type: "objectId" } } }
+);
+orderSchema.index(
+  { razorpayOrderId: 1 },
+  { unique: true, partialFilterExpression: { razorpayOrderId: { $type: "string" } } }
+);
+orderSchema.index(
+  { paymentId: 1 },
+  { unique: true, partialFilterExpression: { checkoutCartId: { $type: "objectId" }, paymentId: { $type: "string" } } }
 );
 
 module.exports = mongoose.model("Order", orderSchema);

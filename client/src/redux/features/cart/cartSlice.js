@@ -25,7 +25,7 @@ export const fetchCartItems = createAsyncThunk("cart/getCart", async () => {
 
 export const removeCartItem = createAsyncThunk(
   "cart/delete",
-  async ({ productId, toast }, { dispatch }) => {
+  async ({ productId, toast }, { dispatch, rejectWithValue }) => {
     try {
       const response = await api.removeCartItem(productId);
       if (response) {
@@ -40,8 +40,8 @@ export const removeCartItem = createAsyncThunk(
           theme: "colored",
           icon: () => (
             <img
-              src={response?.data?.deletedProduct?.productId?.images[0].url}
-              alt={response?.data?.deletedProduct?.productId?.images[0]?.name}
+              src={response?.data?.deletedProduct?.productId?.images?.[0]?.url}
+              alt=""
               style={{ height: "30px", width: "30px", objectFit: "center" }}
             />
           ),
@@ -50,13 +50,17 @@ export const removeCartItem = createAsyncThunk(
         dispatch(fetchCartItems());
         return response?.data;
       }
-    } catch (error) {}
+    } catch (error) {
+      const message = error.response?.data?.message || "Unable to remove item from your cart";
+      toast(message, { type: "error" });
+      return rejectWithValue(message);
+    }
   }
 );
 
 export const addItemToBag = createAsyncThunk(
   "cart/addToCart",
-  async ({ productId, size, toast }, { dispatch }) => {
+  async ({ productId, size, toast }, { dispatch, rejectWithValue }) => {
     try {
       const response = await api.addItemToCart({ productId, size });
 
@@ -70,27 +74,29 @@ export const addItemToBag = createAsyncThunk(
           draggable: true,
           progress: undefined,
           theme: "colored",
-          icon: () => (
+          icon: response?.data?.productDetails?.images?.[0]?.url ? () => (
             <img
-              src={response?.data?.productDetails?.images[0].url}
-              alt={response.data?.productDetails?.images[0].name}
+              src={response.data.productDetails.images[0].url}
+              alt=""
               style={{ height: "30px", width: "30px", objectFit: "contain" }}
             />
-          ),
+          ) : undefined,
         });
       if (response?.data) {
         dispatch(fetchCartItems());
       }
       return response?.data;
     } catch (error) {
-      console.error(error);
+      const message = error.response?.data?.message || "Unable to add item to your cart";
+      toast(message, { type: "error" });
+      return rejectWithValue(message);
     }
   }
 );
 
 export const updateSizeAndQuantityOfProductInBag = createAsyncThunk(
   "carts/update",
-  async ({ productId, selectedSize, productGId, productQnt }) => {
+  async ({ productId, selectedSize, productGId, productQnt }, { rejectWithValue }) => {
     try {
       await api.updateSizeAndQuantity({
         productId,
@@ -98,7 +104,9 @@ export const updateSizeAndQuantityOfProductInBag = createAsyncThunk(
         productGId,
         productQnt,
       });
-    } catch (error) {}
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.message || "Unable to update your cart");
+    }
   }
 );
 

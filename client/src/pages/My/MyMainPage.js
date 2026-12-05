@@ -4,6 +4,7 @@ import Navbar from "../../components/Navbar/Navbar";
 import { NavLink } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import MyOrders from "./MyOrders";
+import OrderDetails from "./OrderDetails";
 import OverView from "./OverView";
 import ProfileEdit from "./ProfileEdit";
 import MyAddress from "./MyAddress";
@@ -199,6 +200,7 @@ const MyMainPage = () => {
           </Sidebar>
           <PageComponents>
             {location.pathname === "/my/orders" ? <MyOrders /> : null}
+            {location.pathname.startsWith("/my/orders/") ? <OrderDetails /> : null}
             {location.pathname === "/my/dashboard" ? <OverView /> : null}
             {location.pathname === "/my/profile/edit" ? <ProfileEdit /> : null}
             {location.pathname === "/my/address" ? <MyAddress /> : null}

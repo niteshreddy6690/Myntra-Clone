@@ -1,11 +1,39 @@
 import { request } from "../api/axios";
+import {
+  addGuestItem, clearGuestCart, forgetGuestLines, isSignedIn, readGuestCart, removeGuestItem, updateGuestItem,
+} from "../utils/guestCart";
 
 
-// Cart API's
-export const getCartItems = () => request.get("/carts");
-export const removeCartItem = (productId) =>request.post("/carts/delete", { productId });
-export const addItemToCart = ({ productId, size }) =>request.post("/carts", { productId, size });
-export const updateSizeAndQuantity = ( {productId,selectedSize,productGId,productQnt}) => request.post("/carts/update",{ productId,selectedSize,productGId,productQnt})
+// Cart API's. Signed-out shoppers get a bag stored in the browser and priced by the server.
+export const getCartItems = async () => {
+  if (isSignedIn()) return request.get("/carts");
+  const response = await request.post("/carts/guest", { items: readGuestCart() });
+  forgetGuestLines(response?.data?.removed);
+  return response;
+};
+export const removeCartItem = async (productId) => {
+  if (isSignedIn()) return request.post("/carts/delete", { productId });
+  removeGuestItem(productId);
+  return { data: { guest: true } };
+};
+export const addItemToCart = async ({ productId, size }) => {
+  if (isSignedIn()) return request.post("/carts", { productId, size });
+  addGuestItem(productId, size);
+  return { data: { guest: true } };
+};
+export const updateSizeAndQuantity = async ({ productId, selectedSize, productGId, productQnt }) => {
+  if (isSignedIn()) return request.post("/carts/update", { productId, selectedSize, productGId, productQnt });
+  updateGuestItem(productGId, { size: selectedSize, quantity: productQnt });
+  return { data: { guest: true } };
+};
+// Moves the browser bag into the account after sign-in. Items stay local if the merge fails.
+export const mergeGuestCart = async () => {
+  const items = readGuestCart();
+  if (!items.length) return null;
+  const response = await request.post("/carts/merge", { items });
+  clearGuestCart();
+  return response.data;
+};
 
 // wishlist API's
 export const getWishlistItems = () => request.get("/wishlist");

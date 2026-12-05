@@ -789,6 +789,17 @@ const ListOfProducts = () => {
     getProducts({ params: _params });
   };
 
+  // A category option can stand for several ids (men's and women's "Jackets").
+  const handelCategoryChange = (option, checked) => {
+    const selected = new Set(params?.category ? params.category.split(",") : []);
+    option.ids.forEach((id) => (checked ? selected.add(id) : selected.delete(id)));
+    const _temp = omit({ ...params, category: [...selected].join(",") }, "p");
+    const _params = selected.size ? _temp : omit(_temp, "category");
+    setSearchParams(_params);
+    setCurrentPage(1);
+    getProducts({ params: _params });
+  };
+
   const handelChangeGender = (e) => {
     const value = e.target.value;
     const _params = omit({ ...params, ...(value && { gender: value }) }, "p");
@@ -953,6 +964,11 @@ const ListOfProducts = () => {
     <div>
       <Navbar />
       <LoadingSpinner loading={isLoading} />
+      {isError && !isLoading ? (
+        <p role="alert" style={{ padding: "20px", textAlign: "center" }}>
+          {"We couldn't load products right now. Please try again."}
+        </p>
+      ) : null}
       {open && (
         <Similar
           open={open}
@@ -967,16 +983,25 @@ const ListOfProducts = () => {
           <RowBase>
             <Breadcrumbs>
               <BreadcrumbList>
-                <BreadcrumbListItem>Home</BreadcrumbListItem>
-                <BreadcrumbListItem>Clothing</BreadcrumbListItem>
+                {(productsData?.breadcrumbs || [{ label: "Home", path: "/" }]).map((crumb, i, all) => (
+                  <BreadcrumbListItem key={`${crumb.path}-${i}`}>
+                    {i < all.length - 1 ? (
+                      <Link to={crumb.path} style={{ color: "inherit", textDecoration: "none" }}>
+                        {crumb.label}
+                      </Link>
+                    ) : (
+                      <strong>{crumb.label}</strong>
+                    )}
+                  </BreadcrumbListItem>
+                ))}
               </BreadcrumbList>
             </Breadcrumbs>
           </RowBase>
           <RowBase>
             <TitleContainer>
               <Header1 className="title">
-                {decodeURIComponent(category)}
-                <Span> - {`${products?.length || 0}`} items</Span>
+                {productsData?.title || decodeURIComponent(category)}
+                <Span> - {`${productsData?.totalProducts ?? products?.length ?? 0}`} items</Span>
               </Header1>
             </TitleContainer>
           </RowBase>
@@ -993,7 +1018,8 @@ const ListOfProducts = () => {
                 >
                   <FilterDiv>
                     <FilterSpan>filters</FilterSpan>
-                    {params?.brand?.length > 0 ||
+                    {params?.category?.length > 0 ||
+                    params?.brand?.length > 0 ||
                     params?.colors?.length > 0 ||
                     params?.gender?.length > 0 ||
                     params?.price?.length > 0 ||
@@ -1025,6 +1051,30 @@ const ListOfProducts = () => {
                             </Li1>
                           ))}
                         </Ul1>
+                      </CategoriesDiv1>
+                    )}
+                    {productsData?.filters?.categories?.length > 1 && (
+                      <CategoriesDiv1>
+                        <span className="vertical-filters-header">Categories</span>
+                        <Ul>
+                          {productsData.filters.categories.map((option) => {
+                            const selected = params?.category?.split(",") || [];
+                            return (
+                              <Li1 key={option.id}>
+                                <Label1>
+                                  <Input1
+                                    style={{ accentColor: "#ff3f6c" }}
+                                    type="checkbox"
+                                    name="category"
+                                    checked={option.ids.every((id) => selected.includes(id))}
+                                    onChange={(e) => handelCategoryChange(option, e.target.checked)}
+                                  />
+                                  {`${option.name} (${option.count})`}
+                                </Label1>
+                              </Li1>
+                            );
+                          })}
+                        </Ul>
                       </CategoriesDiv1>
                     )}
                     {Brand?.length > 1 && (
@@ -1064,7 +1114,7 @@ const ListOfProducts = () => {
                       <Ul>
                         {PriceRange?.map((price, i) => (
                           <>
-                            {price && price.numbers.length > 0 && (
+                            {price && (price.count ?? price.numbers.length) > 0 && (
                               <Li key={i}>
                                 <Label style={{ textTransform: "capitalize" }}>
                                   <Input1
@@ -1082,7 +1132,7 @@ const ListOfProducts = () => {
                                         )
                                     )}
                                   />
-                                  {`Rs.${price.min} to Rs.${price.max} (${price.numbers.length})`}
+                                  {`Rs.${price.min} to Rs.${price.max} (${price.count ?? price.numbers.length})`}
                                 </Label>
                               </Li>
                             )}

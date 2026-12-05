@@ -14,6 +14,10 @@ let ItemSchema = new Schema(
     size: {
       type: String,
     },
+    variantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ProductVariant",
+    },
   },
   {
     timestamps: true,
@@ -24,14 +28,16 @@ const CartSchema = new Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     items: [ItemSchema],
+    couponCode: { type: String, trim: true, uppercase: true },
     status: {
       type: String,
       default: "active",
-      enum: ["active", "ordered", "delivered", "merged"],
+      enum: ["active", "checkout", "ordered", "delivered", "merged"],
     },
   },
   {
     timestamps: true,
+    optimisticConcurrency: true,
   }
 );
 module.exports = mongoose.model("cart", CartSchema);

@@ -3,11 +3,16 @@ const httpStatus = require("http-status");
 const catchAsync = require("../utils/catchAsync");
 const ApiError = require("../utils/ApiError");
 const User = require("../models/User");
+const { roles } = require("../utils/Constants");
 
 
 
 const getUser = catchAsync(async (req, res) => {
   const { id } = req.params;
+  // Customers may only read their own profile.
+  if (req.user.id !== id && req.user.role !== roles.admin) {
+    throw new ApiError(httpStatus.FORBIDDEN, "You can only view your own profile");
+  }
   const user = await userService.getUserById(id);
   if (!user) {
     throw new ApiError(httpStatus.NOT_FOUND, "user not found");

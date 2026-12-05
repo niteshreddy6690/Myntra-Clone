@@ -12,11 +12,12 @@ const addItemToWishList = catchAsync(async (req, res) => {
   }
   const containProductInWishlist = await WhishList.findOne({
     wishlistProduct: product._id,
+    user: userId,
   });
   if (containProductInWishlist) {
     return res.status(httpStatus.OK).send("Product is already in wishlist");
   }
-  const wlist = WhishList.create({ wishlistProduct: product, user: userId });
+  const wlist = await WhishList.create({ wishlistProduct: product, user: userId });
   res.status(httpStatus.CREATED).send(wlist);
 });
 
@@ -30,7 +31,8 @@ const getWishlist = catchAsync(async (req, res) => {
 
 const removeProductFromWishlist = catchAsync(async (req, res) => {
   const userId = req.user.id;
-  const removedProduct = await WhishList.findByIdAndDelete({
+  // Scoped to the owner: findByIdAndDelete would ignore the user condition.
+  const removedProduct = await WhishList.findOneAndDelete({
     _id: req.params.id,
     user: userId,
   }).populate({ path: "wishlistProduct" });

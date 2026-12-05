@@ -30,9 +30,29 @@ const CartCmp = ({
   prices,
   handelDelete,
   handelUpdateSizeAndQuantity,
+  onApplyCoupon,
+  onRemoveCoupon,
   disableSizeModal = false,
 }) => {
+  const isGuest = Boolean(products?.cart?.guest);
   const [isSetSize, SetSize] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+
+  const linePrice = (item) =>
+    products?.lines?.find((line) => line.itemId === item._id)?.price;
+
+  const submitCoupon = async (event) => {
+    event.preventDefault();
+    if (!couponInput.trim() || couponBusy) return;
+    setCouponBusy(true);
+    const message = await onApplyCoupon(couponInput);
+    setCouponBusy(false);
+    setCouponError(message || "");
+    if (!message) setCouponInput("");
+  };
+  const coupon = prices?.coupon;
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [isSetQty, SetQty] = useState(false);
 
@@ -84,7 +104,7 @@ const CartCmp = ({
                           </div>
                           <div className="productPrice">
                             <span className="discountedPrice">
-                              {`₹${Math.trunc(
+                              {`₹${linePrice(product) ?? Math.trunc(
                                 product?.productId?.mrp * product?.quantity
                               )}`}
                             </span>
@@ -152,11 +172,58 @@ const CartCmp = ({
                     <span className="priceDetail-base-value priceDetail-base-discount">{`-₹${prices.discountedMRP}`}</span>
                   </div>
                   <div className="priceDetail-base-row">
-                    <span>Coupon Discount</span>
-                    <span className="priceDetail-base-value priceDetail-base-action">
-                      Apply Coupon
+                    <span>
+                      Coupon Discount
+                      {coupon?.applied ? ` (${coupon.code})` : ""}
                     </span>
+                    {coupon?.applied ? (
+                      <span className="priceDetail-base-value priceDetail-base-discount">
+                        {`-₹${prices.couponDiscount}`}
+                      </span>
+                    ) : null}
                   </div>
+                  {coupon ? (
+                    <div className="priceDetail-base-row">
+                      <span role={coupon.applied ? undefined : "alert"}>
+                        {coupon.applied ? "Coupon applied" : `${coupon.code}: ${coupon.message}`}
+                      </span>
+                      <button
+                        type="button"
+                        className="priceDetail-base-action"
+                        style={{ background: "none", border: "none", cursor: "pointer" }}
+                        onClick={async () => setCouponError((await onRemoveCoupon()) || "")}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+isGuest ? (
+                    <p className="priceDetail-base-row" style={{ fontSize: "13px" }}>Log in to apply a coupon.</p>
+                  ) : (
+                                        <form className="priceDetail-base-row" onSubmit={submitCoupon}>
+                      <input
+                        aria-label="Coupon code"
+                        placeholder="Enter coupon code"
+                        value={couponInput}
+                        maxLength={20}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      />
+                      <button
+                        type="submit"
+                        className="priceDetail-base-action"
+                        style={{ background: "none", border: "none", cursor: "pointer" }}
+                        disabled={couponBusy || !couponInput.trim()}
+                      >
+                        {couponBusy ? "Applying..." : "Apply"}
+                      </button>
+                    </form>
+                  )
+                  )}
+                  {couponError ? (
+                    <div className="priceDetail-base-row" role="alert" style={{ color: "#ff3f6c" }}>
+                      {couponError}
+                    </div>
+                  ) : null}
                   <div className="priceDetail-base-row">
                     <span>Convenience Fee</span>
                     <span className="priceDetail-base-value">
@@ -173,9 +240,21 @@ const CartCmp = ({
                 </div>
               </PriceContainer>
               <div>
-                <NavLink to={"/checkout/payment"} style={{ color: "white" }}>
-                  <PlaceOrderButton>PLACE ORDER</PlaceOrderButton>
-                </NavLink>
+                {prices?.quoteError ? (
+                  <p role="alert" style={{ color: "#ff3f6c", fontSize: "13px" }}>
+                    {prices.quoteError}
+                  </p>
+                ) : null}
+                {prices?.quoteError ? (
+                  <PlaceOrderButton disabled style={{ opacity: 0.5, cursor: "not-allowed" }}>
+                    PLACE ORDER
+                  </PlaceOrderButton>
+                ) : (
+                  <NavLink to={isGuest ? "/login" : "/checkout/payment"} style={{ color: "white" }}
+                    onClick={() => { if (isGuest) sessionStorage.setItem("afterLogin", "/checkout/cart"); }}>
+                    <PlaceOrderButton>PLACE ORDER</PlaceOrderButton>
+                  </NavLink>
+                )}
               </div>
             </RightSection>
           </CartContainer>
