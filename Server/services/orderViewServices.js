@@ -145,4 +145,55 @@ const orderView = async (order) => {
   };
 };
 
-module.exports = { orderView, describeMethod, itemStatus };
+// Headline for one card in "All orders": title, a sentence, and an icon kind.
+const cardFor = (item, order, refunds, returns) => {
+  const status = itemStatus(item, order, refunds, returns);
+  const itemReturns = returns.filter((ret) => ret.items.some((i) => String(i.orderItemId) === String(item._id)));
+  const refund = refunds.find((r) => r.reason === "cancellation" ||
+    itemReturns.some((ret) => String(ret.refundId) === String(r._id)));
+  const reasonText = refund && refund.reason === "cancellation" ? "the cancelled order" : "the return";
+  const lines = {
+    refunded: () => ({ title: "Refund Credited", kind: "refund",
+      amount: rupees(refund.amountMinor), message: `for ${reasonText} has been processed successfully on` }),
+    refund_pending: () => ({ title: "Refund Initiated", kind: "refund",
+      amount: rupees(refund.amountMinor), message: `for ${reasonText} has been initiated on` }),
+    return_requested: () => ({ title: "Return Requested", kind: "return", message: "Requested on" }),
+    return_approved: () => ({ title: "Return Approved", kind: "return", message: "Pickup approved on" }),
+    ordered: () => ({ title: "Order Placed", kind: "progress", message: "Placed on" }),
+    packed: () => ({ title: "Packed", kind: "progress", message: "Packed on" }),
+    shipped: () => ({ title: "Shipped", kind: "progress", message: "Shipped on" }),
+    delivered: () => ({ title: "Delivered", kind: "done", message: "Delivered on" }),
+    cancelled: () => ({ title: "Cancelled", kind: "cancelled", message: "Cancelled on" }),
+  };
+  const view = (lines[status.code] || lines.ordered)();
+  return { ...view, code: status.code, at: status.at, refundId: refund ? refund._id : null };
+};
+
+// One card per ordered item, newest order first, so a 3-item order shows 3 cards like Myntra.
+const orderCards = async (orders) => {
+  const ids = orders.map((o) => o._id);
+  const [refunds, returns] = await Promise.all([
+    Refund.find({ orderId: { $in: ids } }).sort({ createdAt: -1 }).lean(),
+    ReturnRequest.find({ orderId: { $in: ids } }).sort({ createdAt: -1 }).lean(),
+  ]);
+  return orders.flatMap((order) => {
+    const orderRefunds = refunds.filter((r) => String(r.orderId) === String(order._id));
+    const orderReturns = returns.filter((r) => String(r.orderId) === String(order._id));
+    return (order.items || []).map((item) => {
+      const product = item.productId && typeof item.productId === "object" ? item.productId : null;
+      const image = product && product.images && product.images[0];
+      return {
+        orderId: order._id,
+        itemId: item._id,
+        brand: item.brand || (product && product.brand) || "Item",
+        name: item.description || (product && product.description) || "",
+        size: item.selectedSize || null,
+        quantity: item.purchasedQty || 1,
+        image: image ? (typeof image === "string" ? image : image.url) : null,
+        status: cardFor(item, order, orderRefunds, orderReturns),
+      };
+    });
+  });
+};
+
+module.exports = { orderView, describeMethod, itemStatus, orderCards };

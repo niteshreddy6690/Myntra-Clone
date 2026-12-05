@@ -40,6 +40,26 @@ const getOrders = catchAsync(async (req, res) => {
   });
 });
 
+const RANGES = { "30d": 30, "6m": 183, "1y": 365 };
+
+// Paginated item cards for "All orders", with search by brand or product name and a time filter.
+const listOrderCards = catchAsync(async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 5));
+  const q = String(req.query.q || "").trim().slice(0, 60).toLowerCase();
+  const filter = {
+    user: req.user.id,
+    $or: [{ razorpayOrderId: { $exists: false } }, { paymentStatus: "completed" }],
+  };
+  if (RANGES[req.query.range]) filter.createdAt = { $gte: new Date(Date.now() - RANGES[req.query.range] * 86400000) };
+  const orders = await Order.find(filter).sort({ createdAt: -1 })
+    .select("items orderStatus fulfillmentStatus paymentStatus createdAt")
+    .populate({ path: "items.productId", select: "brand description images" }).lean();
+  let cards = await orderView.orderCards(orders);
+  if (q) cards = cards.filter((c) => `${c.brand} ${c.name}`.toLowerCase().includes(q));
+  res.status(200).json({ total: cards.length, page, limit, cards: cards.slice((page - 1) * limit, page * limit) });
+});
+
 const ownedOrderId = (req) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, "Invalid order");
   return req.params.id;
@@ -70,4 +90,5 @@ const requestReturn = catchAsync(async (req, res) => {
   res.status(201).json(request);
 });
 
-module.exports = { createOrder, getOrders, getOrder, cancelOrder, requestReturn };
+module.exports = {
+  listOrderCards, createOrder, getOrders, getOrder, cancelOrder, requestReturn };
