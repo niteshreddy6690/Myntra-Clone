@@ -279,6 +279,42 @@ paid for each item; shipping is free so there is no shipping refund.
 Not built yet: carrier integration (tracking numbers are entered by hand), pickup
 scheduling, customer notifications (email/SMS), and an admin screen (use the API).
 
+## Search and product listing
+
+`GET /api/products/:category` (for example `/men-tshirts`, or `/anything?rawQuery=blue shirt`)
+is handled by `Server/services/searchServices.js`:
+- Search text is matched literally (special characters can no longer crash the
+  server), limited to 100 characters, and all filters are validated.
+- A category page includes its sub-categories, so `/men` shows every men's product.
+- Only the requested page is loaded; `totalProducts` and `totalPages` come from a
+  count, and the filter panel (brands, colours, price ranges, discounts) is built by
+  one aggregation instead of loading every product.
+- Filter counts describe the whole result before your own filters, so choosing a
+  brand still lists the others; price ranges count every product.
+- Sorting: `recommended`/`new` (newest first), `popularity`, `discount`,
+  `price_asc`, `price_desc`. Page size is capped at 60.
+- Indexes on category, gender, price, brand and discount are created at startup.
+
+The storefront search box now builds correct URLs on Enter or click, autosuggest
+ignores out-of-date responses, and listing errors are shown instead of a blank page.
+
+**How categories work (like Myntra).** A listing page is a saved filter, not a folder:
+- *Saved listing pages* (admin → Listing pages, API `/api/collections`, admin only)
+  map a URL slug such as `men-shirts` to a gender, categories (with their
+  sub-categories) and optional brands. The navbar should link to these slugs.
+- URLs without a saved page are matched to a category's `namepath`, or else read
+  like a search.
+- *Search understanding:* "men trousers by raymond" becomes gender = men, category =
+  trousers, brand = Raymond. Plurals, hyphens and synonyms (tee, tshirt, pants)
+  are recognised; a broad word like "shirt" covers Casual Shirt and Formal Shirt;
+  leftover words ("slim fit") narrow by description when that still finds products.
+- The response includes a `title`, `breadcrumbs` built from the category tree, and
+  a `categories` filter (same-named categories, e.g. men's and women's Jackets, are
+  combined), selected with `?category=<ids>`.
+
+Next step (optional): Elasticsearch for typo tolerance and relevance ranking, once
+the catalog uses variants. MongoDB remains the source of truth for checkout.
+
 Run focused backend tests with `cd Server && npm test`. Use provider test mode
 to verify payment capture, duplicate callbacks, signed webhook recovery and
 MongoDB transaction behavior in staging before enabling real payments.

@@ -83,6 +83,12 @@ export default function Sidebar() {
                 Sales
               </li>
             </Link>
+            <Link to="/listing-pages" className="link">
+              <li className="sidebarListItem">
+                <AttachMoney className="sidebarIcon" />
+                Listing pages
+              </li>
+            </Link>
             <Link to="/coupons" className="link">
               <li className="sidebarListItem">
                 <AttachMoney className="sidebarIcon" />

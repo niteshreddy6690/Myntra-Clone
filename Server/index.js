@@ -19,6 +19,7 @@ const brantRoutes = require("./routes/BrandRoutes");
 const variantRoutes = require("./routes/variantRoutes");
 const { promotionRoutes, couponRoutes } = require("./routes/discountRoutes");
 const adminOrderRoutes = require("./routes/adminOrderRoutes");
+const collectionRoutes = require("./routes/collectionRoutes");
 const cors = require("cors");
 
 const app = express();
@@ -58,6 +59,7 @@ app.use("/api/variants", variantRoutes);
 app.use("/api/promotions", promotionRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/admin", adminOrderRoutes);
+app.use("/api/collections", collectionRoutes);
 
 app.get("/", (req, res) => {
   res.send("hello user");
@@ -98,6 +100,8 @@ const startServer = async () => {
       require("./models/Promotion").init(),
       require("./models/Refund").init(),
       require("./models/ReturnRequest").init(),
+      require("./models/Product").init(),
+      require("./models/Collection").init(),
     ]);
   } catch (err) {
     console.error(

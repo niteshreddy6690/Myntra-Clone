@@ -17,7 +17,7 @@ import Login from "./pages/login/Login";
 import VerifyOtp from "./pages/login/VerifyOtp";
 import CreateCategory from "./pages/CreateCategory/CreateCategory.jsx";
 import {
-  Inventory, Promotions, Coupons, Orders, Returns, Refunds,
+  Inventory, Promotions, Coupons, Orders, Returns, Refunds, Collections,
 } from "./pages/commerce/Commerce";
 import { useSelector } from "react-redux";
 
@@ -51,6 +51,7 @@ function App() {
                 <Route path="/refunds" element={<Refunds />} />
                 <Route path="/promotions" element={<Promotions />} />
                 <Route path="/coupons" element={<Coupons />} />
+                <Route path="/listing-pages" element={<Collections />} />
               </Routes>
             </div>
           </div>

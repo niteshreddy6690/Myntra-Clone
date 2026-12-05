@@ -582,3 +582,110 @@ export const Refunds = () => {
     </Page>
   );
 };
+
+// ---------- Saved listing pages ----------
+
+// Flattens the category tree into "men > topwear > tshirts" options.
+const flattenCategories = (nodes, trail = []) => nodes.flatMap((node) => {
+  const path = [...trail, node.name];
+  return [{ id: node._id, label: path.join(" > ") }, ...flattenCategories(node.children || [], path)];
+});
+
+export const Collections = () => {
+  const list = useList("/collections");
+  const [categories, setCategories] = useState([]);
+  const blank = { slug: "", title: "", gender: "", categoryIds: [], brands: "", isActive: true };
+  const [form, setForm] = useState(blank);
+  const [editing, setEditing] = useState(null);
+
+  useEffect(() => {
+    request.get("/category").then((res) => setCategories(flattenCategories(res.data)))
+      .catch((error) => list.setMessage(errorText(error)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const labelFor = (id) => categories.find((c) => c.id === id)?.label || id;
+
+  const save = async (event) => {
+    event.preventDefault();
+    const body = {
+      title: form.title, gender: form.gender || null, categoryIds: form.categoryIds,
+      brands: form.brands.split(",").map((b) => b.trim()).filter(Boolean), isActive: form.isActive,
+    };
+    try {
+      if (editing) await request.put(`/collections/${editing}`, body);
+      else await request.post("/collections", { ...body, slug: form.slug, gender: form.gender || undefined });
+      list.setMessage(editing ? "Saved." : `Created. It is live at /${form.slug}`);
+      setForm(blank);
+      setEditing(null);
+      list.load();
+    } catch (error) {
+      list.setMessage(errorText(error));
+    }
+  };
+
+  const remove = async (doc) => {
+    if (!window.confirm(`Delete the /${doc.slug} page? Its URL will fall back to automatic matching.`)) return;
+    try {
+      await request.delete(`/collections/${doc._id}`);
+      list.load();
+    } catch (error) {
+      list.setMessage(errorText(error));
+    }
+  };
+
+  return (
+    <Page title="Listing pages">
+      <p className="commerceHint">
+        A listing page is a URL such as /men-tshirts whose products come from the filter below.
+        Use these slugs in the storefront navigation. URLs without a saved page are matched automatically.
+      </p>
+      <form className="commerceForm" onSubmit={save}>
+        <input placeholder="slug, e.g. men-tshirts" required disabled={Boolean(editing)} value={form.slug}
+          onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} />
+        <input placeholder="Title, e.g. Men T-Shirts" required maxLength={100} value={form.title}
+          onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+          <option value="">Any gender</option>
+          {["men", "women", "boys", "girls", "unisex"].map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <select multiple size={5} value={form.categoryIds}
+          onChange={(e) => setForm({ ...form, categoryIds: [...e.target.selectedOptions].map((o) => o.value) })}>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+        <input placeholder="Brands, comma separated (optional)" value={form.brands}
+          onChange={(e) => setForm({ ...form, brands: e.target.value })} />
+        <label>
+          <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
+          {" Active"}
+        </label>
+        <button type="submit">{editing ? "Update page" : "Create page"}</button>
+        {editing ? <button type="button" onClick={() => { setEditing(null); setForm(blank); }}>Cancel</button> : null}
+      </form>
+      <Message text={list.message} />
+      <table className="commerceTable">
+        <thead><tr><th>URL</th><th>Title</th><th>Gender</th><th>Categories</th><th>Brands</th><th>Active</th><th /></tr></thead>
+        <tbody>
+          {list.rows.map((doc) => (
+            <tr key={doc._id}>
+              <td>{`/${doc.slug}`}</td>
+              <td>{doc.title}</td>
+              <td>{doc.gender || "any"}</td>
+              <td>{doc.categoryIds.map(labelFor).join(", ") || "all"}</td>
+              <td>{doc.brands.join(", ") || "all"}</td>
+              <td>{doc.isActive ? "Yes" : "No"}</td>
+              <td className="commerceRow">
+                <button type="button" onClick={() => {
+                  setEditing(doc._id);
+                  setForm({ slug: doc.slug, title: doc.title, gender: doc.gender || "", categoryIds: doc.categoryIds,
+                    brands: doc.brands.join(", "), isActive: doc.isActive });
+                }}>Edit</button>
+                <button type="button" onClick={() => remove(doc)}>Delete</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Page>
+  );
+};

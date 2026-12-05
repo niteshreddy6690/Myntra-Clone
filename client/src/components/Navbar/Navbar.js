@@ -46,6 +46,7 @@ import Kids from "../SubMenu/Kids";
 import HomeLiving from "../SubMenu/HomeLiving";
 import Beauty from "../SubMenu/Beauty";
 import { useNavigate, useLocation } from "react-router-dom";
+import { searchLocation } from "../../utils/searchPath";
 
 const NavItem = ({ to, color, name, children }) => {
   const [ishover, setHover] = useState(false);
@@ -94,31 +95,31 @@ const Navbar = () => {
     0
   );
 
-  const searchApiCall = async () => {
-    const data = await request.get(
-      `products/search/autosuggest?q=${searchText}`
-    );
-
-    if (data?.data?.searchBrand.length > 0) {
-      setSearchDropdownBrand(data?.data?.searchBrand);
-    }
-
-    if (data?.data?.searchCategory.length > 0) {
-      setSearchDropdownCategory(data?.data?.searchCategory);
-    }
-  };
   useEffect(() => {
-    let handler;
-    if (searchText.length > 2) {
-      handler = setTimeout(() => {
-        searchApiCall();
-      }, 800);
-    } else {
+    // Ignore responses for text the shopper has already changed.
+    let current = true;
+    const text = searchText.trim();
+    if (text.length < 2) {
       setSearchDropdownCategory([]);
       setSearchDropdownBrand([]);
+      return undefined;
     }
+    const handler = setTimeout(async () => {
+      try {
+        const { data } = await request.get("products/search/autosuggest", { params: { q: text } });
+        if (!current) return;
+        setSearchDropdownBrand(data?.searchBrand || []);
+        setSearchDropdownCategory(data?.searchCategory || []);
+      } catch (error) {
+        if (current) {
+          setSearchDropdownBrand([]);
+          setSearchDropdownCategory([]);
+        }
+      }
+    }, 300);
     return () => {
-      clearInterval(handler);
+      current = false;
+      clearTimeout(handler);
     };
   }, [searchText]);
 
@@ -141,24 +142,16 @@ const Navbar = () => {
     }
   }, [dispatch]);
 
-  const handleKeyPress = async (event) => {
-    if (event?.key === "Enter") {
-      setFocus(false);
-      const { name, value } = event?.target;
-      const params = new URLSearchParams({ [name]: value });
-      navigate({
-        pathname: "/" + value,
-        search: "rawQuery" + params.toString(),
-      });
-    }
+  const runSearch = () => {
+    const target = searchLocation(searchText);
+    if (!target) return;
+    setFocus(false);
+    navigate(target);
   };
-  const onClickSearch = (event) => {
-    const params = new URLSearchParams({ [""]: searchText });
-    navigate({
-      pathname: "/" + searchText,
-      search: "rawQuery" + params.toString(),
-    });
+  const handleKeyPress = (event) => {
+    if (event?.key === "Enter") runSearch();
   };
+  const onClickSearch = () => runSearch();
   const handleLogout = async () => {
     const action = await dispatch(logOutUser({ refreshToken }));
     if (isFulfilled(action)) {
@@ -356,7 +349,7 @@ const Navbar = () => {
                   {searchDropdownBrand?.map((brand, i) => (
                     <Link
                       className="SearchDropdownResults"
-                      to={`/${brand}?rawQuery=${brand}`}
+                      to={searchLocation(brand)}
                       target="_blank"
                       key={i}
                       // onMouseDown={(e) => e.preventDefault()}

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import SearchHanger from "../../Assets/png/search404.png"
 import { Wrapper,Container,NavLink } from './NoProductStyles'
 import {useSearchParams ,useNavigate} from "react-router-dom";
+import { searchLocation } from "../../utils/searchPath";
 
 const NoProduct = () => {
     const navigate = useNavigate();
@@ -12,13 +13,8 @@ const NoProduct = () => {
   const handleKeyPress = async (event) => {
     
     if (event?.key === "Enter") {
-      const { name, value } = event?.target;
-      
-      const params = new URLSearchParams({ [name]: value });
-      navigate({
-        pathname: "/"+value,
-        search: "rawQuery"+params.toString(),
-      });
+      const target = searchLocation(searchInputText);
+      if (target) navigate(target);
     }
   };
 
@@ -34,7 +30,7 @@ const NoProduct = () => {
                 </div>
                 <div className="index-searchBox">
                     <input type="text" className="index-inputBox" value={searchInputText} placeholder="Shoes, T-shirts, Tops etc."  onChange={(e)=>setSearchInputText(e.target.value)} onKeyPress={handleKeyPress}/>
-                        <NavLink to={searchInputText?`/${searchInputText}?rawQuery=${searchInputText}`:"/"} className="index-searchBtn"> SEARCH </NavLink>
+                        <NavLink to={searchLocation(searchInputText) || "/"} className="index-searchBtn"> SEARCH </NavLink>
                         </div>
             </Container>
         </center>
