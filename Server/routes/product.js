@@ -7,6 +7,7 @@ const productController = require("../controllers/productController");
 const { roles } = require("../utils/Constants");
 const { authorize } = require("../middleware/verifyToken");
 const searchService = require("../services/searchServices");
+const catalog = require("../services/catalogServices");
 const catchAsync = require("../utils/catchAsync");
 
 // GET All Products
@@ -55,7 +56,7 @@ router.get("/related/:id", productController.getSimilarProductByProductId);
 // get All Products
 router.get("/", async (req, res) => {
   const product = await Product.find({}).populate("categories");
-  res.status(200).json(product);
+  res.status(200).json(await catalog.withCatalog(product));
 });
 
 // Auto suggest
@@ -76,6 +77,7 @@ router.post("/", authorize(roles.admin), validate(productSchema), async (req, re
 });
 
 // UPDATE PRODUCT
+router.put("/:id/editor", authorize(roles.admin), productController.saveProductEditor);
 router.put("/:id", authorize(roles.admin), validate(productUpdateSchema), productController.updateProductByProductId);
 
 // delete Product

@@ -16,7 +16,6 @@ export const NavbarWrapper = styled.div`
   box-sizing: border-box;
   font-family: Assistant;
   width: 100%;
-  height: 80px;
   display: block;
   color: #000;
   position: fixed;
@@ -60,7 +59,7 @@ export const MobileNavBarContainer = styled.div`
 `;
 export const NavContainer = styled.div`
   box-sizing: border-box;
-  height: inherit;
+  height: 80px;
   display: none;
   grid-gap: 10px;
   margin-left: 1.8rem;
@@ -291,12 +290,12 @@ export const StdNavbarLink = styled(Link)`
   padding: 0 15px;
   text-decoration: none;
   cursor: pointer;
-  border-bottom: ${({ active }) => (active ? "4px solid" : "4px solid")};
-  border-bottom-color: ${({ active, color }) => (active ? color : "#fff")};
+  border-bottom: 4px solid;
+  border-bottom-color: ${({ $active, color }) => ($active ? color : "#fff")};
 `;
 
 export const StdContainer = styled.div`
-  display: ${({ active }) => (active ? "block" : "none")};
+  display: ${({ $active }) => ($active ? "block" : "none")};
   width: 545px;
   height: 454px;
   background-color: #fff;

@@ -2,6 +2,7 @@ import styled from "styled-components";
 import { Link } from "react-router-dom";
 import ClearIcon from "@mui/icons-material/Clear";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
+import Dialog from "@mui/material/Dialog";
 
 export const Wrapper = styled.div`
   margin: 35px auto;
@@ -18,7 +19,7 @@ export const CartContainer = styled.div`
   padding: 0 10px 16px;
   min-height: 320px;
   color: #282c3f;
-  min-width: 400px;
+  box-sizing: border-box;
 `;
 export const LeftSection = styled.div`
   display: inline-block;
@@ -41,7 +42,62 @@ export const LeftSection = styled.div`
   }
 `;
 
-export const CartList = styled.div``;
+export const CartList = styled.div`
+  .selection-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .select-all, .select-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 700;
+  }
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #c62850;
+    cursor: pointer;
+  }
+  .bulk-actions {
+    display: flex;
+    align-items: center;
+  }
+  .bulk-actions button {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    color: #3e4152;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .bulk-actions button + button {
+    border-left: 1px solid #d4d5d9;
+  }
+  .bulk-actions button:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+  .bulk-actions button:disabled, input:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .select-item {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: 44px;
+    justify-content: center;
+  }
+`;
 export const CartItemContainer = styled.div`
   margin-bottom: 10px;
   position: relative;
@@ -56,12 +112,18 @@ export const CartItemContainer = styled.div`
   .leftItem {
     position: absolute;
   }
+  .stock-status {
+    color: #a11b3c;
+    font-weight: 700;
+    margin: 8px 0;
+  }
   .rightItem {
     padding-left: 12px;
     position: relative;
     min-height: 148px;
     margin-left: 111px;
     margin-bottom: 12px;
+    padding-right: 28px;
   }
   .productBrand {
     font-weight: 700;
@@ -87,16 +149,20 @@ export const CartItemContainer = styled.div`
   }
   .clearIcon {
     position: absolute;
-    top: 13px;
-    right: 13px;
-    width: 14px;
-    height: 14px;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
     cursor: pointer;
   }
   .size-quantity {
     display: inline-block;
     white-space: nowrap;
     padding: 2px 8px;
+    min-height: 44px;
+    border: 0;
     background: #f5f5f6;
     color: #282c3f;
     font-family: whitney Semibold;
@@ -106,6 +172,10 @@ export const CartItemContainer = styled.div`
     border-radius: 2px;
     line-height: 16px;
     text-align: center;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 `;
 export const NavLink = styled(Link)`
@@ -185,6 +255,104 @@ export const PriceContainer = styled.div`
     line-height: 16px;
   }
 `;
+
+export const CouponDialog = styled(Dialog)`
+  & .MuiDialog-paper {
+    width: 420px;
+    max-width: calc(100% - 32px);
+    max-height: calc(100% - 32px);
+    margin: 16px;
+    border-radius: 3px;
+    color: #282c3f;
+    font-family: "Whitney", sans-serif;
+  }
+  .coupon-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px 8px 20px;
+    border-bottom: 1px solid #eaeaec;
+  }
+  .coupon-dialog-header h2 {
+    margin: 0;
+    font-family: "Whitney Semibold", sans-serif;
+    font-size: 15px;
+  }
+  .coupon-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: #282c3f;
+    cursor: pointer;
+  }
+  .coupon-close:hover { background: #f5f5f6; }
+  .coupon-close:active { background: #eaeaec; }
+  .coupon-dialog-body {
+    padding: 24px 20px 28px;
+  }
+  .coupon-dialog-body label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .coupon-dialog-body input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 12px;
+    border: 1px solid #767984;
+    border-radius: 3px;
+    color: #282c3f;
+    font: inherit;
+  }
+  .coupon-dialog-body input::placeholder { color: #626575; }
+  .coupon-dialog-body input[aria-invalid="true"] { border-color: #b3261e; }
+  .coupon-help, .coupon-error {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .coupon-help { color: #535766; }
+  .coupon-error { color: #b3261e; }
+  .coupon-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 20px;
+    border-top: 1px solid #eaeaec;
+    background: #fff;
+  }
+  .coupon-submit {
+    min-width: 150px;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid #c81e4b;
+    border-radius: 2px;
+    background: #c81e4b;
+    color: #fff;
+    font: 700 14px "Whitney", sans-serif;
+    cursor: pointer;
+  }
+  .coupon-submit:hover:not(:disabled) { background: #a9173d; }
+  .coupon-submit:active:not(:disabled) { background: #85132f; }
+  .coupon-submit:disabled, .coupon-close:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  button:focus-visible, input:focus-visible {
+    outline: 2px solid #282c3f;
+    outline-offset: 2px;
+  }
+  @media (max-width: 480px) {
+    .coupon-submit { width: 100%; }
+  }
+`;
+
 export const PlaceOrderButton = styled.button`
   width: 100%;
   background-color: #ff3f6c;

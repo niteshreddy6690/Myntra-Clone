@@ -5,6 +5,7 @@ const Category = require("../models/Category");
 const Brand = require("../models/Brand");
 const Collection = require("../models/Collection");
 const ApiError = require("../utils/ApiError");
+const catalog = require("./catalogServices");
 
 const MAX_TEXT = 100;
 const MAX_LIMIT = 60;
@@ -43,9 +44,9 @@ const SORTS = {
   recommended: { _id: -1 },
   new: { _id: -1 },
   popularity: { noOfRatings: -1, _id: -1 },
-  discount: { discountPercentage: -1, _id: -1 },
-  price_desc: { mrp: -1, _id: -1 },
-  price_asc: { mrp: 1, _id: -1 },
+  discount: { displayDiscount: -1, _id: -1 },
+  price_desc: { displayPriceMinor: -1, _id: -1 },
+  price_asc: { displayPriceMinor: 1, _id: -1 },
 };
 
 const parseQuery = (slug, query) => {
@@ -345,19 +346,95 @@ const resolveSlug = async (params, categories) => {
   };
 };
 
-const refinements = (params) => {
-  const filter = {};
-  if (params.categoryIds.length) filter.categories = { $in: toObjectIds(params.categoryIds) };
-  if (params.brands.length) filter.brand = { $in: params.brands };
-  if (params.colors.length) filter.color = { $in: params.colors };
-  if (params.prices.length) filter.$and = [{ $or: params.prices.map(({ min, max }) => ({ mrp: { $gte: min, $lte: max } })) }];
-  if (params.discountMin !== undefined) filter.discountPercentage = { $gte: params.discountMin };
-  return filter;
+const optionLookups = [
+  { $lookup: { from: "colorvariants", localField: "_id", foreignField: "productId", as: "_colorVariants" } },
+  { $lookup: { from: "productsizes", localField: "_id", foreignField: "productId", as: "_sizeEntries" } },
+];
+
+const activeOptionsStage = {
+  $addFields: {
+    _colorVariants: {
+      $filter: { input: "$_colorVariants", as: "variant", cond: { $eq: ["$$variant.isActive", true] } },
+    },
+    _sizeEntries: {
+      $filter: {
+        input: "$_sizeEntries",
+        as: "size",
+        cond: {
+          $and: [
+            { $eq: ["$$size.isActive", true] },
+            { $in: ["$$size.variantId", {
+              $map: {
+                input: { $filter: { input: "$_colorVariants", as: "variant", cond: { $eq: ["$$variant.isActive", true] } } },
+                as: "variant",
+                in: "$$variant._id",
+              },
+            }] },
+          ],
+        },
+      },
+    },
+  },
 };
 
-// Combines filters without letting one $or/$and overwrite another.
+const discountExpression = (minimum) => ({
+  $expr: {
+    $gt: [{
+      $size: {
+        $filter: {
+          input: "$_sizeEntries",
+          as: "size",
+          cond: {
+            $and: [
+              { $gt: ["$$size.mrpMinor", 0] },
+              { $gte: [{
+                $multiply: [
+                  { $divide: [{ $subtract: ["$$size.mrpMinor", "$$size.sellingPriceMinor"] }, "$$size.mrpMinor"] },
+                  100,
+                ],
+              }, minimum] },
+            ],
+          },
+        },
+      },
+    }, 0],
+  },
+});
+
+const optionMatch = (params) => {
+  const clauses = [];
+  if (params.colors.length) clauses.push({ "_colorVariants.color": { $in: params.colors.map((color) => color.toLowerCase()) } });
+  if (params.prices.length) {
+    clauses.push({ $or: params.prices.map(({ min, max }) => ({
+      "_sizeEntries.sellingPriceMinor": { $gte: Math.round(min * 100), $lte: Math.round(max * 100) },
+    })) });
+  }
+  if (params.discountMin !== undefined) clauses.push(discountExpression(params.discountMin));
+  return clauses.length ? { $match: { $and: clauses } } : null;
+};
+
+const optionSummaryStages = [
+  { $addFields: {
+    displayPriceMinor: { $min: "$_sizeEntries.sellingPriceMinor" },
+    displayDiscount: {
+      $max: {
+        $map: {
+          input: { $filter: { input: "$_sizeEntries", as: "size", cond: { $gt: ["$$size.mrpMinor", 0] } } },
+          as: "size",
+          in: {
+            $multiply: [
+              { $divide: [{ $subtract: ["$$size.mrpMinor", "$$size.sellingPriceMinor"] }, "$$size.mrpMinor"] },
+              100,
+            ],
+          },
+        },
+      },
+    },
+  } },
+];
+
 const combine = (...filters) => {
-  const parts = filters.filter((f) => Object.keys(f).length);
+  const parts = filters.filter((filter) => filter && Object.keys(filter).length);
   if (!parts.length) return {};
   return parts.length === 1 ? parts[0] : { $and: parts };
 };
@@ -401,29 +478,63 @@ const search = async (slug, query) => {
   const categories = await Category.find({}).select("name namepath parentId categoryPath categoryTypes").lean();
   const page = params.rawQuery ? await resolveSearch(params, categories) : await resolveSlug(params, categories);
   const base = page.filter;
-  const match = combine(base, refinements(params));
+  const match = combine(base, params.categoryIds.length ? { categories: { $in: toObjectIds(params.categoryIds) } } : {},
+    params.brands.length ? { brand: { $in: params.brands } } : {});
   const skip = (params.page - 1) * params.limit;
 
-  const [products, total, [facets]] = await Promise.all([
-    Product.find(match).sort(SORTS[params.sort]).skip(skip).limit(params.limit).populate("categories"),
-    Product.countDocuments(match),
-    // Facet counts describe the base set, so choosing one brand still shows the others.
-    Product.aggregate([
-      { $match: base },
-      { $facet: {
-        brands: [{ $group: { _id: "$brand", count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
-        categories: [{ $group: { _id: "$categories", count: { $sum: 1 } } }, { $sort: { count: -1 } }],
-        colors: [{ $match: { color: { $nin: [null, ""] } } },
-          { $group: { _id: "$color", count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
-        genders: [{ $match: { gender: { $nin: [null, ""] } } }, { $group: { _id: "$gender" } }, { $sort: { _id: 1 } }],
-        prices: [{ $group: { _id: "$mrp", count: { $sum: 1 } } }],
-        discounts: [{ $match: { discountPercentage: { $gt: 0 } } },
-          { $group: { _id: { $multiply: [{ $floor: { $divide: ["$discountPercentage", 10] } }, 10] } } },
-          { $match: { _id: { $gt: 0 } } }, { $sort: { _id: 1 } }],
-      } },
-    ]),
+  const refinements = optionMatch(params);
+  const pipeline = [
+    { $match: match },
+    ...optionLookups,
+    activeOptionsStage,
+    ...(refinements ? [refinements] : []),
+    ...optionSummaryStages,
+  ];
+  const facetPipeline = [
+    { $match: base },
+    ...optionLookups,
+    activeOptionsStage,
+    { $facet: {
+      brands: [{ $group: { _id: "$brand", count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
+      categories: [{ $group: { _id: "$categories", count: { $sum: 1 } } }, { $sort: { count: -1 } }],
+      colors: [
+        { $unwind: "$_colorVariants" },
+        { $match: { "_colorVariants.color": { $nin: [null, ""] } } },
+        { $group: { _id: { productId: "$_id", color: "$_colorVariants.color" } } },
+        { $group: { _id: "$_id.color", count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+      ],
+      genders: [{ $match: { gender: { $nin: [null, ""] } } }, { $group: { _id: "$gender" } }, { $sort: { _id: 1 } }],
+      prices: [
+        { $unwind: "$_sizeEntries" },
+        { $group: { _id: { $divide: ["$_sizeEntries.sellingPriceMinor", 100] }, count: { $sum: 1 } } },
+      ],
+      discounts: [
+        { $unwind: "$_sizeEntries" },
+        { $match: { "_sizeEntries.mrpMinor": { $gt: 0 } } },
+        { $group: { _id: { $multiply: [{ $floor: { $divide: [
+          { $multiply: [
+            { $divide: [{ $subtract: ["$_sizeEntries.mrpMinor", "$_sizeEntries.sellingPriceMinor"] }, "$_sizeEntries.mrpMinor"] },
+            100,
+          ] },
+          10,
+        ] } }, 10] } } },
+        { $match: { _id: { $gt: 0 } } },
+        { $sort: { _id: 1 } },
+      ],
+    } },
+  ];
+
+  const [ids, totalRows, [facets]] = await Promise.all([
+    Product.aggregate([...pipeline, { $sort: SORTS[params.sort] }, { $skip: skip }, { $limit: params.limit }, { $project: { _id: 1 } }]),
+    Product.aggregate([...pipeline, { $count: "total" }]),
+    Product.aggregate(facetPipeline),
   ]);
 
+  const found = ids.length ? await Product.find({ _id: { $in: ids.map((row) => row._id) } }).populate("categories") : [];
+  const productById = new Map(found.map((product) => [String(product._id), product]));
+  const products = await catalog.withCatalog(ids.map((row) => productById.get(String(row._id))).filter(Boolean));
+  const total = totalRows[0] ? totalRows[0].total : 0;
   const byId = new Map(categories.map((c) => [String(c._id), c]));
   return {
     title: page.title,

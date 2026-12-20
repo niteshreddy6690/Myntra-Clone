@@ -19,6 +19,8 @@ import {
   TaxInfo,
   TaxInfoSpan,
   SizeContainer,
+  ColorOptions,
+  ColorOption,
   SizeMessage,
   SelectSizeContainer,
   SelectSizeHeader,
@@ -82,29 +84,63 @@ import BlurHashComponent from "../BlurHashComponent";
 import ThumbDownOutlinedIcon from "@mui/icons-material/ThumbDownOutlined";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import { imageWithTransform } from "../../utils/imageUrl";
+import OutOfStockBadge from "../OutOfStockBadge";
 
-const PreDefinedSize = ["S", "M", "L", "XL", "XXL"];
+const ColorVariantOption = ({ variant, onSelect }) => {
+  const [imageFailed, setImageFailed] = useState(false);
+  const image = variant.images?.[0];
+  return (
+    <ColorOption
+      type="button"
+      onClick={() => onSelect(variant)}
+    >
+      {image?.url && !imageFailed && (
+        <img
+          src={imageWithTransform(image.url, "w-120,h-150,q-80")}
+          alt=""
+          width="58"
+          height="72"
+          loading="lazy"
+          onError={() => setImageFailed(true)}
+        />
+      )}
+      <span>{variant.color}</span>
+    </ColorOption>
+  );
+};
+
+export const ColorVariantSelector = ({ variants, onSelect }) => (
+  <ColorOptions role="group" aria-label="Select color">
+    {variants.map((variant) => (
+      <ColorVariantOption
+        key={variant._id}
+        variant={variant}
+        onSelect={onSelect}
+      />
+    ))}
+  </ColorOptions>
+);
+
 const SizeComponent = ({
-  size,
-  activeSizes,
+  option,
   handelSelectSize,
   selectedSize,
-  isNotSizeSelected,
 }) => {
-  if (activeSizes?.includes(size)) {
+  if (option.available) {
     return (
       <SelectSizeButtonContainer>
         <SelectSizeButtonContainer1>
-          {selectedSize === size ? (
+          {selectedSize === option.size ? (
             <SizeButton
-              onClick={() => handelSelectSize(size)}
-              selectedSize={selectedSize}
+              onClick={() => handelSelectSize(option)}
+              selectedSize={option.size}
             >
-              <SizeButtonText>{size}</SizeButtonText>
+              <SizeButtonText>{option.size}</SizeButtonText>
             </SizeButton>
           ) : (
-            <SizeButton onClick={() => handelSelectSize(size)}>
-              <SizeButtonText>{size}</SizeButtonText>
+            <SizeButton onClick={() => handelSelectSize(option)}>
+              <SizeButtonText>{option.size}</SizeButtonText>
             </SizeButton>
           )}
         </SelectSizeButtonContainer1>
@@ -114,8 +150,8 @@ const SizeComponent = ({
     return (
       <SelectSizeButtonContainer>
         <SelectSizeButtonContainer1>
-          <SizeButton NoSize={true}>
-            <SizeButtonText>{size}</SizeButtonText>
+          <SizeButton NoSize={true} disabled aria-label={`${option.size} (out of stock)`}>
+            <SizeButtonText>{option.size}</SizeButtonText>
             <NoSizeSpan></NoSizeSpan>
           </SizeButton>
         </SelectSizeButtonContainer1>
@@ -131,8 +167,9 @@ const ProductDetails = () => {
   const { currentUser } = useSelector((state) => ({ ...state.user }));
 
   const [product, setProduct] = useState({});
-  const [sizes, setSizes] = useState([]);
   const [selectedSize, setSelectedSize] = useState("");
+  const [selectedSizeEntryId, setSelectedSizeEntryId] = useState("");
+  const [selectedColorVariantId, setSelectedColorVariantId] = useState("");
   const [isNotSizeSelected, setIsNotSizeSelected] = useState(false);
   const [productInWishlist, setProductInWishlist] = useState(false);
   const [reviews, SetReviews] = useState({});
@@ -144,8 +181,29 @@ const ProductDetails = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const handelSelectSize = (sizeValue) => {
-    setSelectedSize(sizeValue);
+  const selectedColorVariant = product.variants?.find((variant) => String(variant._id) === String(selectedColorVariantId));
+  const sizeEntries = selectedColorVariant?.sizes || [];
+  const selectedSizeEntry = sizeEntries.find((entry) => entry._id === selectedSizeEntryId);
+  const priceOption = selectedSizeEntry || sizeEntries.find((entry) => entry.available) || sizeEntries[0];
+  const productImages = selectedColorVariant?.images?.length
+    ? selectedColorVariant.images : product.displayImages || [];
+  const otherColorVariants = (product.variants || []).filter(
+    (variant) => String(variant._id) !== String(selectedColorVariantId)
+  );
+  const productLoaded = Boolean(product._id);
+  const variantOutOfStock = productLoaded && !sizeEntries.some((entry) => entry.available);
+  const unavailableForBag = variantOutOfStock || Boolean(selectedSizeEntryId && !selectedSizeEntry?.available);
+  const handelSelectSize = (option) => {
+    setSelectedSize(option.size);
+    setSelectedSizeEntryId(option._id);
+    setIsNotSizeSelected(false);
+    setProductAddedToCart(false);
+  };
+  const handelSelectColor = (variant) => {
+    if (variant._id === selectedColorVariantId) return;
+    setSelectedColorVariantId(variant._id);
+    setSelectedSize("");
+    setSelectedSizeEntryId("");
     setIsNotSizeSelected(false);
     setProductAddedToCart(false);
   };
@@ -213,7 +271,9 @@ const ProductDetails = () => {
         if (isFulfilled(action)) {
           checkProductInWishlist(action.payload._id);
           setProduct(action.payload);
-          setSizes(action.payload.availableSizes || action.payload.size);
+          const variants = action.payload.variants || [];
+          const defaultVariant = variants.find((variant) => variant.sizes.some((entry) => entry.available)) || variants[0];
+          setSelectedColorVariantId(defaultVariant?._id || "");
           getReview();
         }
       } catch (err) {}
@@ -223,8 +283,13 @@ const ProductDetails = () => {
   }, []);
 
   const addToCart = async (product) => {
-    if (!selectedSize) {
+    if (!selectedSizeEntryId) {
       setIsNotSizeSelected(true);
+      return;
+    }
+    if (!selectedSizeEntry?.available) {
+      toast.error("This size is out of stock.");
+      return;
     }
     {
       const { _id } = product;
@@ -234,11 +299,11 @@ const ProductDetails = () => {
             addItemToBag({
               productId: _id,
               size: selectedSize,
+              variantId: selectedSizeEntryId,
               toast,
             })
-          ).then((response) => {
-            setProductAddedToCart(true);
-          });
+          ).unwrap();
+          setProductAddedToCart(true);
         } catch (err) {}
       }
     }
@@ -282,7 +347,7 @@ const ProductDetails = () => {
       <TopDiv>
         <Main>
           <ImageContainer>
-            {product.images?.map((image, i) => (
+            {productImages.map((image, i) => (
               <ImageContainer1 key={i}>
                 <ImageContainer2 key={i}>
                   {/* <LazyComponent>
@@ -295,13 +360,13 @@ const ProductDetails = () => {
                     </LazyComponent> */}
 
                   <LazyImage
-                    key={`${image?.name}-${i}`}
-                    src={`${image?.url}&tr=q-70`}
+                    key={`${image?.url}-${i}`}
+                    src={imageWithTransform(image?.url, "q-70")}
                     alt={image?.name}
                     width="100%"
                     height="100%"
                     loading="lazy"
-                    placeholderSrc={`${image?.url}&tr=w-50,h-50,bl-20,q-50:w-250,h-320`}
+                    placeholderSrc={imageWithTransform(image?.url, "w-50,h-50,bl-20,q-50:w-250,h-320")}
                     blurHashUrl={image?.blurHashUrl}
                   />
                 </ImageContainer2>
@@ -312,7 +377,7 @@ const ProductDetails = () => {
             <>
               <TitleAndPriceContainer>
                 <HeaderTitle>{`${product.brand}`}</HeaderTitle>
-                <HeaderName>{`${product.description}`}</HeaderName>
+                <HeaderName>{`${product.name || product.description}`}</HeaderName>
               </TitleAndPriceContainer>
               {product.productRating > 0 && (
                 <OverallRatingContainer>
@@ -347,12 +412,14 @@ const ProductDetails = () => {
               )}
               <Div>
                 <DiscountedPriceContainer>
-                  <DiscountedPriceSpan>{`₹${product.mrp}`}</DiscountedPriceSpan>
+                  <DiscountedPriceSpan>{priceOption ? `₹${priceOption.sellingPriceMinor / 100}` : "Unavailable"}</DiscountedPriceSpan>
 
-                  {product.discountPercentage > 0 ? (
+                  {priceOption && priceOption.mrpMinor > priceOption.sellingPriceMinor ? (
                     <>
-                      <OriginalPriceSpan>{`MRP ₹${product.price}`}</OriginalPriceSpan>
-                      <PercentageOffSpan>{`(${product.discountPercentage}% OFF)`}</PercentageOffSpan>
+                      <OriginalPriceSpan>{`MRP ₹${priceOption.mrpMinor / 100}`}</OriginalPriceSpan>
+                      <PercentageOffSpan>
+                        {`(${Math.round((1 - priceOption.sellingPriceMinor / priceOption.mrpMinor) * 100)}% OFF)`}
+                      </PercentageOffSpan>
                     </>
                   ) : null}
 
@@ -362,6 +429,17 @@ const ProductDetails = () => {
                 </DiscountedPriceContainer>
               </Div>
               <SizeContainer>
+                {otherColorVariants.length > 0 && (
+                  <>
+                    <SelectSizeContainer>
+                      <SelectSizeHeader>More Colors</SelectSizeHeader>
+                    </SelectSizeContainer>
+                    <ColorVariantSelector
+                      variants={otherColorVariants}
+                      onSelect={handelSelectColor}
+                    />
+                  </>
+                )}
                 <SelectSizeContainer>
                   <SelectSizeHeader>Select Size </SelectSizeHeader>
                   <SelectSizeSpan> {`Size chat>`}</SelectSizeSpan>
@@ -370,34 +448,35 @@ const ProductDetails = () => {
                   Please select a size
                 </SizeMessage>
                 <SelectSizeButtonWrapper isNotSizeSelected={isNotSizeSelected}>
-                  {PreDefinedSize?.map((size) => (
+                  {sizeEntries.map((option) => (
                     <SizeComponent
-                      size={size}
-                      activeSizes={sizes}
+                      key={option._id}
+                      option={option}
                       handelSelectSize={handelSelectSize}
                       selectedSize={selectedSize}
-                      isNotSizeSelected={isNotSizeSelected}
                     />
                   ))}
                 </SelectSizeButtonWrapper>
               </SizeContainer>
               <AddAndWhish>
-                {productAddedToCart ? (
+                {productAddedToCart && !unavailableForBag ? (
                   <GoToBag to="/checkout/cart">
                     GO TO BAG
                     <ArrowForwardIcon style={{ margin: "0px 0px 0px 10px" }} />
                   </GoToBag>
                 ) : (
                   <AddToBagButton
+                    $outOfStock={unavailableForBag}
+                    disabled={!productLoaded || unavailableForBag}
                     onClick={() => {
                       addToCart(product);
                       // navigate("/checkout/cart");
                     }}
                   >
-                    <ShoppingBagOutlinedIcon
-                      style={{ margin: "0px 10px 0px 0px" }}
-                    />
-                    Add To Bag
+                    {!unavailableForBag && (
+                      <ShoppingBagOutlinedIcon style={{ margin: "0px 10px 0px 0px" }} />
+                    )}
+                    {unavailableForBag ? "Out of stock" : "Add To Bag"}
                   </AddToBagButton>
                 )}
 
@@ -655,7 +734,7 @@ const ProductDetails = () => {
 
               <ReviewContainer>
                 {reviews?.allReviews?.slice(0, 15).map((review) => (
-                  <>
+                  <React.Fragment key={review._id}>
                     {review.comment ? (
                       <UserReviewWrapper>
                         <div className="user-review-main user-review-showRating">
@@ -767,7 +846,7 @@ const ProductDetails = () => {
                         </div>
                       </UserReviewWrapper>
                     ) : null}
-                  </>
+                  </React.Fragment>
                 ))}
               </ReviewContainer>
             </>
@@ -782,36 +861,34 @@ const ProductDetails = () => {
                   target="_blank"
                   to={`/${product?.gender.toLowerCase()}/${product?.brand
                     .replaceAll(" ", "-")
-                    .toLowerCase()}/${product?.description
+                    .toLowerCase()}/${product?.name || product?.description
                     .replaceAll(" ", "-")
                     .toLowerCase()}/${product?._id}/buy`}
                 >
                   <div className="image-Container">
+                    {product.inStock === false && <OutOfStockBadge>Out of stock</OutOfStockBadge>}
                     {/* <Image src={product.images[0]?.url} /> */}
                     <LazyImage
-                      key={`${product.images[0]?.name}-${i}`}
-                      src={`${product.images[0]?.url}&tr=q-70`}
-                      alt={product.images[0]?.name}
+                      key={`${product.displayImages?.[0]?.name || product._id}-${i}`}
+                      src={`${product.displayImages?.[0]?.url || ""}&tr=q-70`}
+                      alt={product.displayImages?.[0]?.name || product.name}
                       width="100%"
                       height="100%"
                       loading="lazy"
-                      placeholderSrc={`${product.images[0]?.url}&tr=w-50,h-50,bl-20,q-50:w-250,h-320`}
-                      blurHashUrl={product.images[0]?.blurHashUrl}
+                      placeholderSrc={`${product.displayImages?.[0]?.url || ""}&tr=w-50,h-50,bl-20,q-50:w-250,h-320`}
+                      blurHashUrl={product.displayImages?.[0]?.blurHashUrl}
                     />
                   </div>
                   <ProductMetaInfo>
                     <ProductHeader3>{product.brand}</ProductHeader3>
-                    <ProductHeader4>{product.Desc}</ProductHeader4>
+                    <ProductHeader4>{product.name}</ProductHeader4>
                     <ProductPriceContainer>
                       <span>
                         <ProductDiscountedPrice>
-                          {`Rs. ${Math.floor(
-                            product.price -
-                              product.price * (product.discountPercentage / 100)
-                          )}`}
+                          {`Rs. ${product.displayPrice}`}
                         </ProductDiscountedPrice>
                         <ProductOriginalPrice>
-                          {product.price}
+                          {product.displayMrp}
                         </ProductOriginalPrice>
                       </span>
                       <ProductDiscountPercentage>
@@ -837,10 +914,10 @@ const ProductDetails = () => {
             <MoreProductsNavLink
               to={`/${
                 product?.categories?.namepath
-              }?colors=${encodeURIComponent(product?.color)}`}
+              }?colors=${encodeURIComponent(selectedColorVariant?.color || "")}`}
             >
               <div>
-                {`More ${product?.color} ${product?.categories?.name}`}{" "}
+                {`More ${selectedColorVariant?.color || "colors"} ${product?.categories?.name}`}{" "}
                 <span class="index-arrow"></span>
               </div>
             </MoreProductsNavLink>

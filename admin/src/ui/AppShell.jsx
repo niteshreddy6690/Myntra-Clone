@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import SpaceDashboardOutlined from "@mui/icons-material/SpaceDashboardOutlined";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import AssignmentReturnOutlined from "@mui/icons-material/AssignmentReturnOutlined";
@@ -74,7 +74,6 @@ export const RequireAdmin = ({ children }) => {
 const AppShell = ({ theme, toggleTheme }) => {
   const [navOpen, setNavOpen] = useState(false);
   const location = useLocation();
-  const navigate = useNavigate();
   const adminName = window.localStorage.getItem("adminName") || "Admin";
 
   useEffect(() => { setNavOpen(false); }, [location.pathname]);
@@ -86,8 +85,13 @@ const AppShell = ({ theme, toggleTheme }) => {
   }, [navOpen]);
 
   const logout = async () => {
-    await signOut();
-    navigate("/login", { replace: true });
+    try {
+      await signOut();
+    } catch (error) {
+      console.error("Could not revoke the admin session:", error);
+    } finally {
+      window.location.reload();
+    }
   };
 
   return (
@@ -96,7 +100,7 @@ const AppShell = ({ theme, toggleTheme }) => {
       <nav className={`shell-nav${navOpen ? " open" : ""}`} aria-label="Main">
         <div className="nav-top">
           <NavLink to="/" className="shell-brand">
-            <strong>Myntra Clone</strong>
+            <strong>Mntra Clone</strong>
             <span>Admin</span>
           </NavLink>
           <button type="button" className="btn btn-quiet btn-sm nav-close" onClick={() => setNavOpen(false)}>Close</button>

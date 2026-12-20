@@ -9,6 +9,7 @@ import {
   Route,
   Link,
   Navigate,
+  useLocation,
 } from "react-router-dom";
 import Men from "./pages/Men";
 import Products from "./pages/Products";
@@ -62,9 +63,28 @@ import "./fonts/Assistant/Assistant-SemiBold.ttf";
 
 // const isAuthenticated = /* your authentication logic here */ true; // Replace with your actual authentication logic
 
+const PageTitle = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const titles = {
+      "/": "Fashion and Lifestyle", "/login": "Log in", "/wishlist": "Wishlist",
+      "/checkout/cart": "Shopping bag", "/checkout/payment": "Checkout",
+      "/my/orders": "My orders", "/my/profile": "My profile", "/my/address": "My addresses",
+    };
+    const title = titles[pathname] || (pathname.endsWith("/buy") ? "Product details" : "Shop");
+    document.title = `${title} | Mntra Clone`;
+  }, [pathname]);
+  return null;
+};
+
 function App() {
   const dispatch = useDispatch();
   const { currentUser } = useSelector((state) => ({ ...state.user }));
+
+  useEffect(() => LocalStorageService.onLogout(() => {
+    window.localStorage.removeItem("user");
+    window.location.reload();
+  }), []);
 
   const isAuthenticated =
     currentUser || JSON.parse(localStorage.getItem("user"))?._id;
@@ -98,6 +118,7 @@ function App() {
     <div className="App">
       <ErrorBoundary>
         <Router>
+          <PageTitle />
           <Routes>
             <Route path="/" element={<Home />} />
             <Route

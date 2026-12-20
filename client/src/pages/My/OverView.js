@@ -167,7 +167,7 @@ const OverView = () => {
             <LinkContent>
               <img src={myntraCredit} className="linkImage" />
               <div className="link-labels">
-                <div className="link-label">Myntra Credit </div>
+                <div className="link-label">Mntra Credit </div>
                 <div className="link-subLabel">
                   Manage all your refunds and gift cards
                 </div>

@@ -3,6 +3,7 @@ const WhishList = require("../models/Wishlist");
 const catchAsync = require("../utils/catchAsync");
 const productServices = require("../services/productServices");
 const ApiError = require("../utils/ApiError");
+const catalog = require("../services/catalogServices");
 
 const addItemToWishList = catchAsync(async (req, res) => {
   const userId = req?.user?.id;
@@ -26,7 +27,13 @@ const getWishlist = catchAsync(async (req, res) => {
   const wishlistProducts = await WhishList.find({ user: userId }).populate(
     "wishlistProduct"
   );
-  res.status(httpStatus.OK).send(wishlistProducts);
+  const products = await catalog.withCatalog(wishlistProducts.map((item) => item.wishlistProduct).filter(Boolean));
+  const byId = new Map(products.map((product) => [String(product._id), product]));
+  const result = wishlistProducts.map((item) => ({
+    ...item.toObject(),
+    wishlistProduct: byId.get(String(item.wishlistProduct && item.wishlistProduct._id)) || item.wishlistProduct,
+  }));
+  res.status(httpStatus.OK).send(result);
 });
 
 const removeProductFromWishlist = catchAsync(async (req, res) => {
@@ -36,6 +43,10 @@ const removeProductFromWishlist = catchAsync(async (req, res) => {
     _id: req.params.id,
     user: userId,
   }).populate({ path: "wishlistProduct" });
+  if (removedProduct?.wishlistProduct) {
+    const [product] = await catalog.withCatalog([removedProduct.wishlistProduct]);
+    removedProduct.wishlistProduct = product;
+  }
   res.status(httpStatus.OK).send({ removedProduct });
 });
 

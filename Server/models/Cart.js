@@ -16,8 +16,9 @@ let ItemSchema = new Schema(
     },
     variantId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ProductVariant",
+      ref: "ProductSize",
     },
+    selected: { type: Boolean, default: true },
   },
   {
     timestamps: true,

@@ -133,7 +133,7 @@ const Login = ({ theme, toggleTheme }) => {
   return (
     <div className="auth">
       <aside className="auth-brand" aria-label="About this console">
-        <p className="auth-mark">Myntra Clone</p>
+        <p className="auth-mark">Mntra Clone</p>
         <div>
           <h2>Store console</h2>
           <p>Where the team runs the store day to day.</p>

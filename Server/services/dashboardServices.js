@@ -1,7 +1,7 @@
 const Order = require("../models/Order");
 const Refund = require("../models/Refund");
 const ReturnRequest = require("../models/ReturnRequest");
-const ProductVariant = require("../models/ProductVariant");
+const ProductSize = require("../models/ProductSize");
 const User = require("../models/User");
 
 const PAID = { paymentStatus: "completed" };
@@ -69,12 +69,15 @@ const dashboard = async (now = new Date()) => {
     ReturnRequest.countDocuments({ status: { $in: ["requested", "approved"] } }),
     Refund.countDocuments({ status: "failed" }),
     Order.countDocuments({ ...PAID, fulfillmentStatus: { $in: ["ordered", "packed"] } }),
-    ProductVariant.aggregate([
+    ProductSize.aggregate([
       { $match: { isActive: true } },
-      { $project: { sku: 1, size: 1, color: 1, productId: 1, available: { $subtract: ["$onHand", "$reserved"] } } },
+      { $project: { sku: 1, size: 1, productId: 1, variantId: 1, available: { $subtract: ["$onHand", "$reserved"] } } },
       { $match: { available: { $lte: LOW_STOCK } } },
       { $sort: { available: 1, sku: 1 } },
       { $limit: 8 },
+      { $lookup: { from: "colorvariants", localField: "variantId", foreignField: "_id", as: "colorVariant" } },
+      { $unwind: { path: "$colorVariant", preserveNullAndEmptyArrays: true } },
+      { $project: { sku: 1, size: 1, productId: 1, available: 1, color: "$colorVariant.color" } },
     ]),
     User.countDocuments({}),
   ]);

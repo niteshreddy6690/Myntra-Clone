@@ -1,14 +1,11 @@
 const mongoose = require("mongoose");
 const ProductVariant = require("../models/ProductVariant");
+const ProductSize = require("../models/ProductSize");
 const StockMovement = require("../models/StockMovement");
 const ApiError = require("../utils/ApiError");
 
-// Variant inventory stays dormant until stock has been entered and verified.
-const variantsEnforced = () => process.env.VARIANT_INVENTORY_ENFORCED === "true";
-
 const isObjectId = (value) => typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
 
-// Merge order or cart lines into one total per variant, in a stable order.
 const linesFromItems = (items, quantityField = "purchasedQty") => {
   const totals = new Map();
   for (const item of items || []) {
@@ -20,55 +17,84 @@ const linesFromItems = (items, quantityField = "purchasedQty") => {
     .map(([variantId, quantity]) => ({ variantId, quantity }));
 };
 
-const available = (variant) => variant.onHand - variant.reserved;
+const available = (sizeEntry) =>
+  sizeEntry.salesPaused || sizeEntry.variantId?.salesPaused
+    ? 0
+    : sizeEntry.onHand - sizeEntry.reserved;
 
-// Returns null when the product has no variants (legacy product).
+const withColorVariant = async (sizeEntry) => {
+  if (!sizeEntry) return null;
+  const colorVariant = sizeEntry.variantId && sizeEntry.variantId.color
+    ? sizeEntry.variantId
+    : await ProductVariant.findById(sizeEntry.variantId);
+  if (!colorVariant || !colorVariant.isActive) {
+    throw new ApiError(409, "This option is unavailable");
+  }
+  if (typeof sizeEntry.variantId === "object" && sizeEntry.variantId !== null) {
+    sizeEntry.variantId = colorVariant;
+  }
+  return sizeEntry;
+};
+
 const resolveVariant = async ({ productId, variantId, size, color }) => {
   if (variantId !== undefined && variantId !== null) {
-    if (!isObjectId(String(variantId))) throw new ApiError(400, "Invalid variant");
-    const variant = await ProductVariant.findOne({ _id: variantId, productId });
-    if (!variant || !variant.isActive) throw new ApiError(409, "This option is unavailable");
-    return variant;
+    if (!isObjectId(String(variantId))) throw new ApiError(400, "Invalid size entry");
+    const entry = await ProductSize.findOne({ _id: variantId, productId, isActive: true })
+      .populate("variantId");
+    if (!entry || !entry.variantId || !entry.variantId.isActive) {
+      throw new ApiError(409, "This size is unavailable");
+    }
+    if (size && entry.size !== String(size).trim().toUpperCase()) {
+      throw new ApiError(400, "Selected size does not match the size entry");
+    }
+    return entry;
   }
-  const total = await ProductVariant.countDocuments({ productId });
-  if (total === 0) return null;
   if (typeof size !== "string" || !size.trim()) throw new ApiError(400, "Select a size");
-  const candidates = await ProductVariant.find({
-    productId, isActive: true, size: size.trim().toUpperCase(),
-  });
-  const matches = color
-    ? candidates.filter((candidate) => !candidate.color || candidate.color === String(color).toLowerCase())
-    : candidates;
+  const entries = await ProductSize.find({
+    productId,
+    isActive: true,
+    size: size.trim().toUpperCase(),
+  }).populate("variantId");
+  const matches = entries.filter((entry) => entry.variantId && entry.variantId.isActive &&
+    (!color || entry.variantId.color === String(color).trim().toLowerCase()));
   if (matches.length !== 1) throw new ApiError(409, "This size is unavailable");
   return matches[0];
 };
 
 const availableSizes = async (productId) => {
-  const variants = await ProductVariant.find({ productId, isActive: true });
-  return [...new Set(variants.filter((variant) => available(variant) > 0)
-    .map((variant) => variant.size))];
+  const entries = await ProductSize.find({ productId, isActive: true }).populate({
+    path: "variantId",
+    match: { isActive: true },
+  });
+  return [...new Set(entries.filter((entry) => entry.variantId && available(entry) > 0)
+    .map((entry) => entry.size))];
 };
 
-// Atomically holds stock for a pending checkout. Run inside the checkout transaction.
 const reserveStock = async (lines, session) => {
   for (const { variantId, quantity } of lines) {
-    const held = await ProductVariant.findOneAndUpdate(
+    const held = await ProductSize.findOneAndUpdate(
       {
         _id: variantId,
         isActive: true,
+        salesPaused: { $ne: true },
         $expr: { $gte: [{ $subtract: ["$onHand", "$reserved"] }, quantity] },
       },
       { $inc: { reserved: quantity } },
       { new: true, session }
     );
     if (!held) throw new ApiError(409, "An item in your bag just went out of stock");
+    const parent = await ProductVariant.findOne({
+      _id: held.variantId,
+      isActive: true,
+      salesPaused: { $ne: true },
+    }).session(session);
+    if (!parent) throw new ApiError(409, "An item in your bag is unavailable");
   }
 };
 
-// Converts held stock into a sale. Called once, inside the order-completion transaction.
 const commitStock = async (lines, orderId, session) => {
   for (const { variantId, quantity } of lines) {
-    const before = await ProductVariant.findOneAndUpdate(
+    const before = await ProductSize.findOneAndUpdate(
       { _id: variantId, onHand: { $gte: quantity }, reserved: { $gte: quantity } },
       { $inc: { onHand: -quantity, reserved: -quantity } },
       { session }
@@ -85,10 +111,9 @@ const commitStock = async (lines, orderId, session) => {
   }
 };
 
-// Returns held stock when a checkout is cancelled. Never blocks releasing the cart.
 const releaseStock = async (lines, session) => {
   for (const { variantId, quantity } of lines) {
-    const released = await ProductVariant.findOneAndUpdate(
+    const released = await ProductSize.findOneAndUpdate(
       { _id: variantId, reserved: { $gte: quantity } },
       { $inc: { reserved: -quantity } },
       { session }
@@ -97,27 +122,30 @@ const releaseStock = async (lines, session) => {
   }
 };
 
-// Puts units back on hand inside the caller's transaction (cancellations, returns).
 const restockLines = async (lines, { reason, orderId, actor }, session) => {
   for (const { variantId, quantity } of lines) {
-    const before = await ProductVariant.findOneAndUpdate(
+    const before = await ProductSize.findOneAndUpdate(
       { _id: variantId },
       { $inc: { onHand: quantity } },
       { session }
     );
     if (!before) {
-      // Abort the whole transaction rather than record units as restocked when they were not.
-      throw new ApiError(409, "A product option in this order no longer exists. Restore it before continuing");
+      throw new ApiError(409, "A size in this order no longer exists. Restore it before continuing");
     }
     await StockMovement.create([{
-      variantId, delta: quantity, onHandBefore: before.onHand, onHandAfter: before.onHand + quantity,
-      reason, orderId, actor,
+      variantId,
+      delta: quantity,
+      onHandBefore: before.onHand,
+      onHandAfter: before.onHand + quantity,
+      reason,
+      orderId,
+      actor,
     }], { session });
   }
 };
 
 const adjustStock = async (variantId, delta, { reason, note, actor } = {}) => {
-  if (!isObjectId(String(variantId))) throw new ApiError(400, "Invalid variant");
+  if (!isObjectId(String(variantId))) throw new ApiError(400, "Invalid size entry");
   if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1000000) {
     throw new ApiError(400, "Adjustment must be a non-zero whole number");
   }
@@ -125,17 +153,16 @@ const adjustStock = async (variantId, delta, { reason, note, actor } = {}) => {
   let updated;
   try {
     await session.withTransaction(async () => {
-      // Never let on-hand drop below what is already promised to open checkouts.
-      const before = await ProductVariant.findOneAndUpdate(
+      const before = await ProductSize.findOneAndUpdate(
         { _id: variantId, $expr: { $gte: [{ $add: ["$onHand", delta] }, "$reserved"] } },
         { $inc: { onHand: delta } },
         { session }
       );
       if (!before) {
-        const exists = await ProductVariant.exists({ _id: variantId }).session(session);
+        const exists = await ProductSize.exists({ _id: variantId }).session(session);
         throw exists
           ? new ApiError(409, "Stock cannot drop below the quantity held for open checkouts")
-          : new ApiError(404, "Variant not found");
+          : new ApiError(404, "Size entry not found");
       }
       await StockMovement.create([{
         variantId,
@@ -146,7 +173,7 @@ const adjustStock = async (variantId, delta, { reason, note, actor } = {}) => {
         note,
         actor,
       }], { session });
-      updated = await ProductVariant.findById(variantId).session(session);
+      updated = await ProductSize.findById(variantId).populate("variantId").session(session);
     });
   } finally {
     await session.endSession();
@@ -155,6 +182,14 @@ const adjustStock = async (variantId, delta, { reason, note, actor } = {}) => {
 };
 
 module.exports = {
-  variantsEnforced, linesFromItems, resolveVariant, availableSizes, available,
-  reserveStock, commitStock, releaseStock, adjustStock, restockLines,
+  linesFromItems,
+  resolveVariant,
+  availableSizes,
+  available,
+  withColorVariant,
+  reserveStock,
+  commitStock,
+  releaseStock,
+  adjustStock,
+  restockLines,
 };

@@ -4,6 +4,8 @@ import CartCmp from "../components/Cart/CartCmp";
 import { useSelector, useDispatch } from "react-redux";
 // import { useSelector, useDispatch } from "react-redux";
 import { request } from "../api/axios";
+import { performCartAction, updateCartSelection } from "../redux/api";
+import { useNavigate } from "react-router-dom";
 
 import {
   fetchCartItems,
@@ -16,13 +18,15 @@ import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
 const Cart = () => {
-  const { isLoading, isError, cartItems, cartItem } = useSelector((state) => ({
+  const { isLoading, isError, message, cartItems, cartItem } = useSelector((state) => ({
     ...state.cart,
   }));
   // const [cartItems, setCartItems] = useState([]);
   const [deleteProduct, SetDeleteProduct] = useState({});
   const [updatedSizes, SetUpdatedSize] = useState(null);
   const [disableSizeModal, setDisableSizeModal] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const navigate = useNavigate();
 
   const [prices, setPrices] = useState({
     actualTotal: 0,
@@ -32,6 +36,39 @@ const Cart = () => {
 
   const dispatch = useDispatch();
 
+  const changeSelection = async (itemIds, selected) => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      await updateCartSelection(itemIds, selected);
+      await dispatch(fetchCartItems()).unwrap();
+    } catch (error) {
+      toast.error(typeof error === "string" ? error : error.response?.data?.message || error.message || "Unable to update selection");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleBulkAction = async (itemIds, action) => {
+    if (actionBusy || !itemIds.length) return;
+    if (action === "wishlist" && cartItems?.cart?.guest) {
+      sessionStorage.setItem("afterLogin", "/checkout/cart");
+      toast.info("Log in to move items to your wishlist.");
+      navigate("/login");
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await performCartAction(itemIds, action);
+      await dispatch(fetchCartItems()).unwrap();
+      toast.success(action === "wishlist" ? "Moved to wishlist" : "Removed from bag");
+    } catch (error) {
+      toast.error(typeof error === "string" ? error : error.response?.data?.message || error.message || "Unable to update your bag");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handelDelete = async (productId) => {
     dispatch(removeCartItem({ productId, toast }));
   };
@@ -40,7 +77,8 @@ const Cart = () => {
     productId,
     selectedSize,
     productGId,
-    productQnt
+    productQnt,
+    selectedVariantId
   ) => {
     try {
       // const updatedSizeAndQuantity = await request.post(
@@ -58,6 +96,7 @@ const Cart = () => {
         updateSizeAndQuantityOfProductInBag({
           productId,
           selectedSize,
+          selectedVariantId,
           productGId,
           productQnt,
         })
@@ -89,11 +128,7 @@ const Cart = () => {
     }
   };
 
-  const getCart = async () => {
-    try {
-      dispatch(fetchCartItems());
-    } catch (error) {}
-  };
+  const getCart = () => dispatch(fetchCartItems());
   useEffect(() => {
     getCart();
   }, [dispatch]);
@@ -132,6 +167,11 @@ const Cart = () => {
 
       {isLoading ? (
         <LoadingSpinner loading={isLoading} />
+      ) : isError && !cartItems?.cart ? (
+        <div role="alert">
+          <p>{message || "Unable to load your bag. Please try again."}</p>
+          <button type="button" onClick={getCart}>Try again</button>
+        </div>
       ) : (
         <CartCmp
           disableSizeModal={disableSizeModal}
@@ -141,6 +181,9 @@ const Cart = () => {
           handelUpdateSizeAndQuantity={handelUpdateSizeAndQuantity}
           onApplyCoupon={applyCoupon}
           onRemoveCoupon={removeCoupon}
+          onSelectionChange={changeSelection}
+          onBulkAction={handleBulkAction}
+          actionBusy={actionBusy}
         />
       )}
     </div>

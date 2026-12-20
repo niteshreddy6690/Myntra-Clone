@@ -1113,9 +1113,9 @@ const ListOfProducts = () => {
                       <span className="vertical-filters-header">Price</span>
                       <Ul>
                         {PriceRange?.map((price, i) => (
-                          <>
+                          <React.Fragment key={price ? `${price.min}-${price.max}` : i}>
                             {price && (price.count ?? price.numbers.length) > 0 && (
-                              <Li key={i}>
+                              <Li>
                                 <Label style={{ textTransform: "capitalize" }}>
                                   <Input1
                                     type="checkbox"
@@ -1136,7 +1136,7 @@ const ListOfProducts = () => {
                                 </Label>
                               </Li>
                             )}
-                          </>
+                          </React.Fragment>
                         ))}
                       </Ul>
                     </CategoriesDiv1>
@@ -1146,7 +1146,7 @@ const ListOfProducts = () => {
                       <span className="vertical-filters-header">Color</span>
                       <Ul>
                         {showcasedColors?.map((color, i) => (
-                          <>
+                          <React.Fragment key={color?.color ?? i}>
                             {color && (
                               <Li>
                                 <Label style={{ textTransform: "capitalize" }}>
@@ -1172,7 +1172,7 @@ const ListOfProducts = () => {
                                 </Label>
                               </Li>
                             )}
-                          </>
+                          </React.Fragment>
                         ))}
                         <Li>
                           {!showAllColors && remainingColorsCount > 0 && (
@@ -1198,9 +1198,9 @@ const ListOfProducts = () => {
                       </span>
                       <Ul>
                         {DiscountRange?.map((discount, i) => (
-                          <>
+                          <React.Fragment key={discount ?? i}>
                             {discount && (
-                              <Li key={i}>
+                              <Li>
                                 <Label>
                                   <Input1
                                     type="radio"
@@ -1219,7 +1219,7 @@ const ListOfProducts = () => {
                                 </Label>
                               </Li>
                             )}
-                          </>
+                          </React.Fragment>
                         ))}
                       </Ul>
                     </CategoriesDiv1>

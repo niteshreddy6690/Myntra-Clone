@@ -254,6 +254,45 @@ export const SizeContainer = styled.div`
   margin: 10px 0 24px;
 `;
 
+export const ColorOptions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 24px;
+`;
+
+export const ColorOption = styled.button`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 68px;
+  min-height: 44px;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  background: #fff;
+  color: #282c3f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+
+  &:hover { border-color: #535766; }
+  &:active { background: #f5f5f6; }
+  &:focus-visible { outline: 2px solid #282c3f; outline-offset: 2px; }
+
+  img {
+    display: block;
+    width: 58px;
+    height: 72px;
+    object-fit: cover;
+    object-position: top;
+    background: #f5f5f6;
+  }
+`;
+
 export const SizeMessage = styled.span`
   font-family: "Whitney";
   color: #f16565;
@@ -375,6 +414,13 @@ export const AddToBagButton = styled.button`
   /* width: 100%; */
   margin-right: 3%;
   text-transform: uppercase;
+  &:disabled {
+    background: #f5f5f6;
+    border-color: #d5d6d9;
+    color: #535766;
+    cursor: not-allowed;
+    text-decoration: ${({ $outOfStock }) => ($outOfStock ? "line-through" : "none")};
+  }
   @media (min-width: 980px) {
     text-align: center;
     padding: 15px 0;

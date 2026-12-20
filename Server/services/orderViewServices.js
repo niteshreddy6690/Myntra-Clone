@@ -1,4 +1,5 @@
 const Product = require("../models/Product");
+const ProductSize = require("../models/ProductSize");
 const Refund = require("../models/Refund");
 const ReturnRequest = require("../models/ReturnRequest");
 const fulfillment = require("./fulfillmentServices");
@@ -77,14 +78,17 @@ const itemStatus = (item, order, refunds, returns) => {
 
 // Customer view of one order. Only fields the customer should see, ready to display.
 const orderView = async (order) => {
-  const [refunds, returns, products] = await Promise.all([
+  const [refunds, returns, products, sizeEntries] = await Promise.all([
     Refund.find({ orderId: order._id, user: order.user }).sort({ createdAt: -1 }).lean(),
     ReturnRequest.find({ orderId: order._id, user: order.user }).sort({ createdAt: -1 }).lean(),
-    // Older orders don't store brand, name or image on the item, so read them from the product.
+    // Older order lines may not have catalog snapshots; use the current identity and size entry.
     Product.find({ _id: { $in: order.items.map((item) => item.productId).filter(Boolean) } })
-      .select("brand description images gender").lean(),
+      .select("brand name description").lean(),
+    ProductSize.find({ _id: { $in: order.items.map((item) => item.variantId).filter(Boolean) } })
+      .populate("variantId").lean(),
   ]);
   const productById = new Map(products.map((product) => [String(product._id), product]));
+  const sizeById = new Map(sizeEntries.map((entry) => [String(entry._id), entry]));
   const status = fulfillment.currentStatus(order);
   const paidMinor = order.amountMinor ?? Math.round((order.totalAmount || 0) * 100);
   const originalMinor = Math.round((order.originalTotal || 0) * 100) || paidMinor;
@@ -120,13 +124,14 @@ const orderView = async (order) => {
     },
     items: order.items.map((item) => {
       const product = productById.get(String(item.productId)) || {};
-      const image = Array.isArray(product.images) && product.images[0];
+      const sizeEntry = sizeById.get(String(item.variantId));
+      const image = sizeEntry?.variantId?.images?.[0];
       return {
         id: item._id,
         productId: item.productId,
         brand: item.brand || product.brand || "",
-        name: item.description || product.description || "",
-        image: image ? image.url || image : null,
+        name: item.description || product.name || product.description || "",
+        image: item.image || (image ? image.url : null),
         size: item.selectedSize || null,
         color: item.color || null,
         quantity: item.purchasedQty,
@@ -176,20 +181,24 @@ const orderCards = async (orders) => {
     Refund.find({ orderId: { $in: ids } }).sort({ createdAt: -1 }).lean(),
     ReturnRequest.find({ orderId: { $in: ids } }).sort({ createdAt: -1 }).lean(),
   ]);
+  const sizeIds = orders.flatMap((order) => (order.items || []).map((item) => item.variantId).filter(Boolean));
+  const sizeEntries = await ProductSize.find({ _id: { $in: sizeIds } }).populate("variantId").lean();
+  const sizeById = new Map(sizeEntries.map((entry) => [String(entry._id), entry]));
   return orders.flatMap((order) => {
     const orderRefunds = refunds.filter((r) => String(r.orderId) === String(order._id));
     const orderReturns = returns.filter((r) => String(r.orderId) === String(order._id));
     return (order.items || []).map((item) => {
       const product = item.productId && typeof item.productId === "object" ? item.productId : null;
-      const image = product && product.images && product.images[0];
+      const sizeEntry = sizeById.get(String(item.variantId));
+      const image = sizeEntry?.variantId?.images?.[0];
       return {
         orderId: order._id,
         itemId: item._id,
         brand: item.brand || (product && product.brand) || "Item",
-        name: item.description || (product && product.description) || "",
+        name: item.description || (product && (product.name || product.description)) || "",
         size: item.selectedSize || null,
         quantity: item.purchasedQty || 1,
-        image: image ? (typeof image === "string" ? image : image.url) : null,
+        image: item.image || (image ? image.url : null),
         status: cardFor(item, order, orderRefunds, orderReturns),
       };
     });

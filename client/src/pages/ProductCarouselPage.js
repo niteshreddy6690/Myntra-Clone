@@ -15,6 +15,8 @@ import LazyComponent from "../components/LazyComponent";
 import LazyImage from "../components/LazyImage";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import { imageWithTransform } from "../utils/imageUrl";
+import OutOfStockBadge from "../components/OutOfStockBadge";
 
 // import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 
@@ -170,8 +172,8 @@ const SwiperCarousel = styled(Swiper)`
     left: 0;
     text-align: center;
     background-color: #fff;
-    transform: ${({ isHover }) =>
-      isHover ? "translateY(-20px)" : "translateY(20px)"};
+    transform: ${({ $isHover }) =>
+      $isHover ? "translateY(-20px)" : "translateY(20px)"};
     transition: transform 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
   }
 
@@ -359,7 +361,7 @@ const ProductSizeContainer = styled.h4`
   font-size: 14px;
   color: #535665;
   line-height: 1;
-  display: ${({ isHover }) => (isHover ? "block" : "none")};
+  display: ${({ $isHover }) => ($isHover ? "block" : "none")};
   margin-top: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -380,7 +382,7 @@ const ProductHeader3 = styled.h3`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: ${({ isHover }) => (isHover ? "0" : "1")};
+  opacity: ${({ $isHover }) => ($isHover ? "0" : "1")};
 `;
 const ProductHeader4 = styled.h4`
   color: #535766;
@@ -393,7 +395,7 @@ const ProductHeader4 = styled.h4`
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 400;
-  display: ${({ isHover }) => (isHover ? "none" : "block")};
+  display: ${({ $isHover }) => ($isHover ? "none" : "block")};
 `;
 
 const ProductPriceContainer = styled.div`
@@ -485,7 +487,7 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
             target="_blank"
             to={`/${product.gender.toLowerCase()}/${product.brand
               .replaceAll(" ", "-")
-              .toLowerCase()}/${product.description
+              .toLowerCase()}/${product.name || product.description
               .replaceAll(" ", "-")
               .toLowerCase()}/${product._id}/buy`}
           >
@@ -501,11 +503,12 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
               }}
               loop={true}
               modules={[Autoplay, Pagination]}
-              isHover={isHover}
+              $isHover={isHover}
             >
               <ImageSliderContainer>
+                {product.inStock === false && <OutOfStockBadge>Out of stock</OutOfStockBadge>}
                 <ProductSliderContainer>
-                  {product.images.map((image, i) => (
+                  {(product.displayImages || []).map((image, i) => (
                     <SwiperSlide key={i}>
                       {/* <LazyComponent key={`${image.name}-${i}`}>
                       <Image
@@ -518,13 +521,13 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                       />
                     </LazyComponent> */}
                       <LazyImage
-                        src={`${image.url}&tr=q-80`}
+                        src={imageWithTransform(image.url, "q-80")}
                         alt={image?.name}
                         height="100%"
                         width="100%"
                         loading="lazy"
                         key={`${image?.name}-${i}`}
-                        placeholderSrc={`${image?.url}&tr=w-50,h-50,bl-20,q-50:w-250,h-320`}
+                        placeholderSrc={imageWithTransform(image?.url, "w-50,h-50,bl-20,q-50:w-250,h-320")}
                         blurHashUrl={image?.blurHashUrl}
                       />
                     </SwiperSlide>
@@ -558,15 +561,15 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                 </RatingContainer>
               )}
               <ProductMetaInfo>
-                <ProductHeader3 isHover={isHover}>
+                <ProductHeader3 $isHover={isHover}>
                   {product.brand}
                 </ProductHeader3>
-                <ProductHeader4 isHover={isHover}>
-                  {product.description}
+                <ProductHeader4 $isHover={isHover}>
+                  {product.name || product.description}
                 </ProductHeader4>
-                <ProductSizeContainer isHover={isHover}>
-                  Size :
-                  {product.size?.map((size, index) => (
+                <ProductSizeContainer $isHover={isHover}>
+                  Sizes :
+                  {product.sizeOptions?.map((size, index) => (
                     <span key={index} style={{ color: `#535665` }}>
                       {(index ? ", " : "") + ` ${size}`}
                     </span>
@@ -575,12 +578,12 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                 <ProductPriceContainer>
                   <span>
                     <ProductDiscountedPrice>
-                      {`Rs. ${product.mrp}`}
+                      {`Rs. ${product.displayPrice}`}
                     </ProductDiscountedPrice>
                   </span>
                   {product.discountPercentage > 0 ? (
                     <>
-                      <ProductOriginalPrice>{`Rs.${product.price}`}</ProductOriginalPrice>
+                      <ProductOriginalPrice>{`Rs.${product.displayMrp}`}</ProductOriginalPrice>
                       <ProductDiscountPercentage>
                         {`(${product.discountPercentage}%OFF)`}
                       </ProductDiscountPercentage>
@@ -594,11 +597,9 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
           {isHover ? (
             <>
               <WishlistContainer
-                isHover={isHover}
                 className="wishlistContainer"
               >
                 <WishListDivWrapper
-                  isHover={isHover}
                   onClick={() => handelAddToWishlist(product._id)}
                   isWishlist={isWishlist}
                 >

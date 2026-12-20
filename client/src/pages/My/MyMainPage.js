@@ -107,7 +107,7 @@ const MyMainPage = () => {
         <MainContainer>
           <Account>
             <div className="account-heading"> Account</div>
-            <div>{currentUser ? currentUser?.name : "Myntra user"}</div>
+            <div>{currentUser ? currentUser?.name : "Mntra user"}</div>
           </Account>
           <Sidebar>
             <div className="segment-segment">
@@ -148,7 +148,7 @@ const MyMainPage = () => {
                   isActive ? "active segment-link" : "segment-link"
                 }
               >
-                Myntra Credit
+                Mntra Credit
               </NavLink>
               <NavLink
                 to="/"
@@ -175,7 +175,7 @@ const MyMainPage = () => {
                 Addresses
               </NavLink>
               <NavLink to="/" className="segment-link">
-                Myntra Insider
+                Mntra Insider
               </NavLink>
             </div>
             <div className="segment-segment">

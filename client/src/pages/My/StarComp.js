@@ -76,7 +76,7 @@ const StarComp = ({
     );
   };
   const callAddReview = (productId, ratingNo = 1, comment = "") => {
-    if (ratingNo) addReview(productId, ratingNo, comment);
+    if (ratingNo) return addReview(productId, ratingNo, comment);
   };
   const handleShowModal = () => {
     setShowWriteReview(!showWriteReview);

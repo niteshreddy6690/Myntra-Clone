@@ -313,6 +313,7 @@ const Checkout = () => {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const [pendingPayment, setPendingPayment] = useState(null);
+  const selectedItems = (cartItems?.cart?.items || []).filter((item) => item.selected !== false);
 
   const [prices, setPrices] = useState({
     actualTotal: 0,
@@ -429,7 +430,7 @@ const Checkout = () => {
         key: result.data.keyId,
         amount,
         currency,
-        name: "Myntra Clone",
+        name: "Mntra Clone",
         description: "Order payment",
         order_id: orderId,
         handler: verifyPayment,
@@ -712,12 +713,17 @@ const Checkout = () => {
           <AddressCenterSection />
           <AddressRightSection>
             <div className="deliveryTitle">Delivery Estimates</div>
-            {cartItems?.cart?.items?.map((item, i) => (
-              <div className="deliveryItems">
+            {selectedItems.map((item) => (
+              <div className="deliveryItems" key={item._id}>
                 <img
-                  src={item?.productId?.images[0].url}
+                  src={
+                    item?.productId?.variants?.find((variant) =>
+                      variant.sizes?.some((size) => String(size._id) === String(item.variantId))
+                    )?.images?.[0]?.url ||
+                    item?.productId?.displayImage?.url
+                  }
                   style={{ width: "40px" }}
-                  alt={item?.productId?.images[0].url}
+                  alt={item?.productId?.name || item?.productId?.description || "Product"}
                 />
                 <div className="deliveryTime">
                   {`
@@ -731,7 +737,7 @@ const Checkout = () => {
             ))}
 
             <div className="priceContainer">
-              <div className="price-heading">{`PRICE DETAILS (${cartItems?.cart?.items?.length} Items)`}</div>
+              <div className="price-heading">{`PRICE DETAILS (${selectedItems.length} Items)`}</div>
               <div className="priceInnerContainer">
                 <div className="priceDetail-base-row">
                   <span>Total MRP </span>
@@ -775,12 +781,15 @@ const Checkout = () => {
                   {cartItems.checkoutAddress.streetAddress}, {cartItems.checkoutAddress.pinCode}.
                 </p>
               )}
+              {cartItems?.quoteError && <p role="alert">{cartItems.quoteError}</p>}
+              {!selectedItems.length && <p role="alert">Select an item in your bag to continue.</p>}
               {paymentError && <p role="alert">{paymentError}</p>}
               <button
                 type="button"
                 className="addressDesktop-base-continueBtn"
                 onClick={displayRazorpay}
-                disabled={paymentBusy}
+                disabled={paymentBusy || (!pendingPayment && cartItems?.cart?.status !== "checkout" &&
+                  (!selectedItems.length || Boolean(cartItems?.quoteError)))}
               >
                 <div className="button-base-button">
                   {paymentBusy ? "Processing..." : pendingPayment ? "Verify payment" :

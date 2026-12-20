@@ -136,6 +136,11 @@ Make sure to creat your own accounts in Firebase,imagekit and add those API key 
   archival happen transactionally; duplicate callbacks/webhooks do not create
   another order. The old `/api/order/addOrder` endpoint rejects direct creation.
 - Pending carts cannot be edited; resume payment with the original address.
+- Bag selection is saved per item. Prices, discounts and payment cover only
+  selected items; select all to purchase the entire bag. After a successful
+  partial checkout, unselected items remain in a new active bag. Cancelling or
+  expiring payment leaves the original bag intact. Selected items can also be
+  removed or moved to the wishlist; moving to the wishlist requires sign-in.
 - **Abandoned checkout recovery.** Every checkout expires after
   `CHECKOUT_EXPIRY_MINUTES` (default 30). A background worker (every 5 minutes,
   started when `KEY_ID`/`KEY_SECRET` are set) and any retry of
@@ -179,8 +184,9 @@ store behaves exactly as before. To roll it out:
 
 1. Take a database backup (for example an Atlas snapshot).
 2. `cd Server && npm run migrate:variants` is a read-only dry run. Review it, then
-   `npm run migrate:variants -- --apply` creates one variant per product size with
-   **zero stock**. It never modifies existing variants and is safe to re-run.
+   `npm run migrate:variants -- --apply` migrates legacy products into
+   `ProductVariant` color records and `ProductSize` size/SKU/price/stock records.
+   It is safe to re-run and migrated stock starts at zero.
 3. Enter verified quantities as an admin (`POST /api/variants/:id/stock` with
    `{ "delta": 10, "reason": "initial" }`). `GET /api/variants/product/:productId`
    lists a product's variants; `POST /api/variants` and `PUT /api/variants/:id`
@@ -342,7 +348,7 @@ login screen offers it.
 | Orders | Status tabs, order ID search, and a detail panel to pack, ship (carrier and tracking number) or cancel |
 | Returns / Refunds | Approve, reject or receive returns; retry failed Razorpay refunds |
 | Products | Search and filter, then add or edit in one form with image upload, sizes, discount and a storefront preview |
-| Inventory | Pick a product, add sizes with prices, adjust stock with a reason, and see each change |
+| Inventory | Add and edit variants and sizes, show or hide them, pause sales independently at either level, and adjust stock with a recorded reason. Pausing marks options out of stock without changing quantities or existing reservations. |
 | Categories | Expandable tree with product counts. Categories with products or sub-categories can't be deleted |
 | Sales / Coupons | Schedule discounts for chosen categories or products, filter by live, scheduled or ended |
 | Listing pages | Saved filters behind store URLs such as `/men-tshirts` |

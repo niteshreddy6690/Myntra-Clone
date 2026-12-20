@@ -6,11 +6,10 @@ import SideBar from "./SideBar";
 
 import CloseIcon from "@mui/icons-material/Close";
 import AccountBoxIcon from "@mui/icons-material/AccountBox";
-import { fetchUserById, logOutUser } from "../../redux/features/user/userSlice";
+import { logOutUser } from "../../redux/features/user/userSlice";
 import { useSelector, useDispatch } from "react-redux";
 import { isFulfilled } from "@reduxjs/toolkit";
 import LocalStorageService from "../../api/localStorage";
-import { fetchCartItems } from "../../redux/features/cart/cartSlice";
 
 const Nav = styled.div`
   width: 100%;
@@ -104,8 +103,10 @@ const MobileNav = ({ handleMobileNav, openMobileNavbar }) => {
   const handleLogout = async () => {
     const action = await dispatch(logOutUser({ refreshToken }));
     if (isFulfilled(action)) {
-      localStorage.clear();
-      dispatch(fetchCartItems());
+      LocalStorageService.finishLogout();
+      window.location.reload();
+    } else {
+      console.error("Could not log out:", action.error.message);
     }
   };
   return (

@@ -1,10 +1,14 @@
 const cartService = require("../services/cartServices");
+const Cart = require("../models/Cart");
+const Wishlist = require("../models/Wishlist");
+const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
 const ApiError = require("../utils/ApiError");
 const inventory = require("../services/inventoryServices");
 const checkoutService = require("../services/checkoutServices");
 const couponService = require("../services/couponServices");
+const catalog = require("../services/catalogServices");
 const { createRateLimiter } = require("../utils/rateLimit");
 const { z } = require("zod");
 
@@ -17,11 +21,14 @@ const guestItems = z.object({
     productId: z.string().regex(/^[a-f0-9]{24}$/i, "Invalid product"),
     size: z.string().trim().min(1).max(12),
     quantity: z.number().int().min(1).max(MAX_LINE_QTY),
+    variantId: z.string().regex(/^[a-f0-9]{24}$/i, "Invalid size entry").optional(),
+    selected: z.boolean().optional(),
   })).max(50, "Too many items in the bag"),
 });
 
 // Same key the browser uses for a guest line, so the bag can match prices to lines.
-const guestLineId = (item) => `g-${item.productId}-${item.size}`;
+const guestLineId = (item) =>
+  `g-${item.productId}-${item.size}${item.variantId ? `-${item.variantId}` : ""}`;
 
 // Keeps one line per product and size, adding up quantities.
 const combineLines = (items) => {
@@ -38,16 +45,46 @@ const combineLines = (items) => {
 
 // Server-calculated prices for an active cart, aligned to cart lines by item id.
 const quotedCart = async (cart, userId) => {
-  const quote = await checkoutService.buildQuote(cart, { userId });
+  const items = cart.items.filter((item) => item.selected !== false);
+  if (!items.length) return { totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0, lines: [] };
+  const quote = await checkoutService.buildQuote({ items, couponCode: cart.couponCode }, { userId });
   return {
     ...checkoutService.priceSummary({ ...quote, coupon: quote.coupon }),
     lines: quote.items.map((item, index) => ({
-      itemId: cart.items[index]._id,
+      itemId: items[index]._id,
       price: item.lineTotalMinor / 100 + item.couponDiscountMinor / 100,
       unitPrice: item.payablePrice,
     })),
   };
 };
+
+const cartWithCatalog = async (cart, availability) => {
+  const view = cart.toObject();
+  const products = view.items.map((item) => item.productId).filter(Boolean);
+  const enriched = await catalog.withCatalog(products);
+  const byId = new Map(enriched.map((product) => [String(product._id), product]));
+  view.items = view.items.map((item, index) => ({
+    ...item,
+    productId: byId.get(String(item.productId && item.productId._id || item.productId)) || item.productId,
+    ...(availability ? { available: availability[index] } : {}),
+  }));
+  return view;
+};
+
+const itemAvailable = async (item) => {
+  if (!item.productId) return false;
+  try {
+    const option = await inventory.resolveVariant({
+      productId: item.productId._id || item.productId, variantId: item.variantId, size: item.size,
+    });
+    return inventory.available(option) > 0;
+  } catch (error) {
+    if ([404, 409].includes(error.statusCode)) return false;
+    throw error;
+  }
+};
+
+const refreshAvailability = async (cart) => Promise.all(cart.items.map(itemAvailable));
 
 const assertEditable = (cart) => {
   if (cart && cart.status === "checkout") {
@@ -58,8 +95,7 @@ const assertEditable = (cart) => {
 const addItemToCart = async (req, res) => {
   const userId = req.user.id;
 
-  const { productId, size: requestedSize, quantity = 1, gId, variantId } = req.body;
-  let size = requestedSize;
+  const { productId, size: requestedSize, quantity = 1, variantId } = req.body;
 
   try {
     let cart = await cartService.cart(userId);
@@ -71,28 +107,27 @@ const addItemToCart = async (req, res) => {
         msg: "Invalid request",
       });
     }
-    // With variant inventory on, the selected size resolves to an exact purchasable variant.
-    let variant = null;
-    if (inventory.variantsEnforced()) {
-      variant = await inventory.resolveVariant({
-        productId, variantId, size, color: productDetails.color,
-      });
-      if (variant) {
-        size = variant.size;
-        if (quantity > 0 && inventory.available(variant) < quantity) {
-          throw new ApiError(409, "This size is out of stock");
-        }
-      }
+    const variant = await inventory.resolveVariant({ productId, variantId, size: requestedSize });
+    const size = variant.size;
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > MAX_LINE_QTY) {
+      throw new ApiError(400, "Invalid quantity");
+    }
+    if (quantity > 0 && inventory.available(variant) < quantity) {
+      throw new ApiError(409, "This size is out of stock");
     }
     //--If Cart Exists ----
     if (cart) {
       //---- check if index exists ----
-      const indexFound = cart.items.findIndex(
-        (item) => item.productId.id == productId && item.size == size
-      );
+      const indexFound = cart.items.findIndex((item) => {
+        const itemProductId = item.productId && item.productId._id
+          ? item.productId._id : item.productId;
+        return String(itemProductId) === String(productId) &&
+          (String(item.variantId) === String(variant._id) ||
+            (!item.variantId && item.size === size));
+      });
 
       //------this removes an item from the the cart if the quantity is set to zero,We can use this method to remove an item from the list  -------
-      if (indexFound !== -1 && quantity <= 0) {
+      if (indexFound !== -1 && quantity === 0) {
         cart.items.splice(indexFound, 1);
         if (cart.items.length == 0) {
           // cart.subTotal = 0;
@@ -104,22 +139,11 @@ const addItemToCart = async (req, res) => {
       }
       //----------check if product exist,just add the previous quantity with the new quantity and update the total price-------
       else if (indexFound !== -1) {
-        const sameSize = cart.items[indexFound].size == size;
-        if (sameSize) {
-          cart.items[indexFound].quantity =
-            cart.items[indexFound].quantity + quantity;
-          // cart.items[indexFound].total =
-          //   cart.items[indexFound].quantity * productDetails.price;
-          cart.items[indexFound].price = productDetails.price;
-          //
-        } else {
-          cart.items.push({
-            productId: productId,
-            quantity: quantity,
-            size: size,
-            variantId: variant ? variant._id : undefined,
-          });
-        }
+        const nextQuantity = cart.items[indexFound].quantity + quantity;
+        if (nextQuantity > MAX_LINE_QTY) throw new ApiError(400, "Maximum quantity per size is 10");
+        if (inventory.available(variant) < nextQuantity) throw new ApiError(409, "There is not enough stock for this size");
+        cart.items[indexFound].quantity = nextQuantity;
+        cart.items[indexFound].variantId = variant._id;
       }
       //----Check if Quantity is Greater than 0 then add item to items Array ----
       else if (quantity > 0) {
@@ -127,7 +151,7 @@ const addItemToCart = async (req, res) => {
           productId: productId,
           quantity: quantity,
           size: size,
-          variantId: variant ? variant._id : undefined,
+          variantId: variant._id,
         });
       }
       //----if quantity of price is 0 throw the error -------
@@ -149,7 +173,7 @@ const addItemToCart = async (req, res) => {
             productId: productId,
             quantity: quantity,
             size: size,
-            variantId: variant ? variant._id : undefined,
+            variantId: variant._id,
           },
         ],
       };
@@ -186,10 +210,10 @@ const getCart = async (req, res) => {
       if (!checkout) throw new ApiError(409, "Checkout needs reconciliation");
       // A locked bag shows the prices saved at checkout, never fresh catalog prices.
       return res.status(200).json({
-        cart,
+        cart: await cartWithCatalog(cart),
         ...checkoutService.orderPriceSummary(checkout),
         lines: checkout.items.map((item, index) => ({
-          itemId: cart.items[index] && cart.items[index]._id,
+          itemId: checkout.checkoutItemIds?.[index] || (cart.items[index] && cart.items[index]._id),
           price: item.lineTotalMinor !== undefined
             ? (item.lineTotalMinor + (item.couponDiscountMinor || 0)) / 100
             : item.payablePrice * item.purchasedQty,
@@ -199,17 +223,74 @@ const getCart = async (req, res) => {
         checkoutAddress: checkout.addressSnapshot,
       });
     }
+    const availability = await refreshAvailability(cart);
     try {
-      return res.status(200).json({ cart, ...(await quotedCart(cart, userId)) });
+      return res.status(200).json({ cart: await cartWithCatalog(cart, availability), ...(await quotedCart(cart, userId)) });
     } catch (err) {
       if (!err.statusCode) throw err;
       // Show the bag anyway, with the reason it cannot be checked out yet.
       return res.status(200).json({
-        cart, totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0, quoteError: err.message,
+        cart: await cartWithCatalog(cart, availability), totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0, quoteError: err.message,
       });
     }
   } catch (err) {
     return sendError(res, err, "Cart retrieval failed:");
+  }
+};
+
+const itemIdsSchema = z.array(z.string().regex(/^[a-f0-9]{24}$/i)).min(1)
+  .refine((ids) => new Set(ids).size === ids.length, "Duplicate items");
+
+const updateSelection = async (req, res) => {
+  try {
+    const parsed = z.object({ itemIds: itemIdsSchema, selected: z.boolean() }).strict().safeParse(req.body);
+    if (!parsed.success) throw new ApiError(400, "Invalid item selection");
+    const cart = await cartService.cart(req.user.id);
+    if (!cart) throw new ApiError(404, "Cart not found");
+    assertEditable(cart);
+    const ids = new Set(parsed.data.itemIds);
+    const items = cart.items.filter((item) => ids.has(String(item._id)));
+    if (items.length !== ids.size) throw new ApiError(404, "An item is no longer in your bag");
+    items.forEach((item) => { item.selected = parsed.data.selected; });
+    await cart.save();
+    return res.status(200).json({ message: "Selection updated" });
+  } catch (err) {
+    return sendError(res, err, "Cart selection failed:");
+  }
+};
+
+const bulkAction = async (req, res) => {
+  try {
+    const parsed = z.object({ itemIds: itemIdsSchema, action: z.enum(["remove", "wishlist"]) }).strict().safeParse(req.body);
+    if (!parsed.success) throw new ApiError(400, "Invalid bag action");
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const cart = await Cart.findOne({ user: req.user.id, status: { $in: ["active", "checkout"] } }).session(session);
+        if (!cart) throw new ApiError(404, "Cart not found");
+        assertEditable(cart);
+        const ids = new Set(parsed.data.itemIds);
+        const items = cart.items.filter((item) => ids.has(String(item._id)));
+        if (items.length !== ids.size) throw new ApiError(404, "An item is no longer in your bag");
+        if (parsed.data.action === "wishlist") {
+          const products = [...new Set(items.map((item) => String(item.productId)))];
+          for (const productId of products) {
+            await Wishlist.updateOne(
+              { user: req.user.id, wishlistProduct: productId },
+              { $setOnInsert: { user: req.user.id, wishlistProduct: productId } },
+              { upsert: true, session }
+            );
+          }
+        }
+        cart.items = cart.items.filter((item) => !ids.has(String(item._id)));
+        await cart.save({ session });
+      });
+    } finally {
+      await session.endSession();
+    }
+    return res.status(200).json({ message: parsed.data.action === "wishlist" ? "Moved to wishlist" : "Removed from bag" });
+  } catch (err) {
+    return sendError(res, err, "Bag action failed:");
   }
 };
 
@@ -261,7 +342,7 @@ const deleteItemInCart = async (req, res) => {
 };
 
 const updateCartItemSizeAndQuantity = async (req, res) => {
-  const { productId, selectedSize, productGId, productQnt } = req.body;
+  const { productId, selectedSize, selectedVariantId, productGId, productQnt } = req.body;
   const userId = req.user.id;
   var cart = await cartService.cart(userId);
 
@@ -272,27 +353,63 @@ const updateCartItemSizeAndQuantity = async (req, res) => {
       const CartProductItemIndex = cart.items.findIndex(
         (item) => item.id == productGId
       );
+      if (CartProductItemIndex < 0) throw new ApiError(404, "Cart item not found");
+      let targetItemIndex = CartProductItemIndex;
       if (selectedSize) {
+        const option = await inventory.resolveVariant({
+          productId,
+          variantId: selectedVariantId,
+          size: selectedSize,
+        });
+        const currentQuantity = cart.items[CartProductItemIndex].quantity;
+        if (inventory.available(option) < currentQuantity) {
+          throw new ApiError(409, "There is not enough stock for this size");
+        }
         const indexFoundForSameSelectedSize = cart.items.findIndex(
-          (item) => item.productId.id == productId && item.size == selectedSize
+          (item) => {
+            const itemProductId = item.productId && item.productId._id
+              ? item.productId._id : item.productId;
+            return String(itemProductId) === String(productId) &&
+              String(item.variantId) === String(option._id);
+          }
         );
         if (
           indexFoundForSameSelectedSize > -1 &&
           CartProductItemIndex > -1 &&
           CartProductItemIndex != indexFoundForSameSelectedSize
         ) {
-          cart.items[indexFoundForSameSelectedSize].size = selectedSize;
+          const combinedQuantity =
+            currentQuantity + cart.items[indexFoundForSameSelectedSize].quantity;
+          if (combinedQuantity > MAX_LINE_QTY || inventory.available(option) < combinedQuantity) {
+            throw new ApiError(409, "There is not enough stock for this size");
+          }
+          cart.items[indexFoundForSameSelectedSize].size = option.size;
           cart.items[indexFoundForSameSelectedSize].quantity =
-            cart.items[CartProductItemIndex].quantity +
-            cart.items[indexFoundForSameSelectedSize].quantity;
+            combinedQuantity;
           cart.items.splice(CartProductItemIndex, 1);
+          targetItemIndex = indexFoundForSameSelectedSize > CartProductItemIndex
+            ? indexFoundForSameSelectedSize - 1
+            : indexFoundForSameSelectedSize;
         } else {
-          cart.items[CartProductItemIndex].size = selectedSize;
+          cart.items[CartProductItemIndex].size = option.size;
+          cart.items[CartProductItemIndex].variantId = option._id;
         }
       }
 
-      if (productQnt) {
-        cart.items[CartProductItemIndex].quantity = productQnt;
+      if (productQnt !== undefined && productQnt !== null) {
+        if (!Number.isInteger(productQnt) || productQnt < 1 || productQnt > MAX_LINE_QTY) {
+          throw new ApiError(400, "Invalid quantity");
+        }
+        const item = cart.items[targetItemIndex];
+        const option = await inventory.resolveVariant({
+          productId,
+          variantId: item.variantId,
+          size: item.size,
+        });
+        if (inventory.available(option) < productQnt) {
+          throw new ApiError(409, "There is not enough stock for this size");
+        }
+        cart.items[targetItemIndex].quantity = productQnt;
       }
 
       let data = await cart.save();
@@ -330,7 +447,7 @@ const applyCoupon = async (req, res) => {
       throw new ApiError(400, summary.coupon ? summary.coupon.message : "This coupon is not valid");
     }
     await cart.save();
-    return res.status(200).json({ cart, ...summary });
+    return res.status(200).json({ cart: await cartWithCatalog(cart), ...summary });
   } catch (err) {
     return sendError(res, err, "Coupon apply failed:");
   }
@@ -344,7 +461,7 @@ const removeCoupon = async (req, res) => {
     assertEditable(cart);
     cart.couponCode = undefined;
     await cart.save();
-    return res.status(200).json({ cart, ...(await quotedCart(cart, userId)) });
+    return res.status(200).json({ cart: await cartWithCatalog(cart), ...(await quotedCart(cart, userId)) });
   } catch (err) {
     return sendError(res, err, "Coupon removal failed:");
   }
@@ -359,12 +476,38 @@ const guestCart = async (req, res) => {
     const lines = combineLines(parsed.data.items);
     const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } })
       .select({ __v: 0, createdAt: 0, updatedAt: 0, reviews: 0 }).lean();
-    const byId = new Map(products.map((p) => [String(p._id), p]));
+    const enriched = await catalog.withCatalog(products);
+    const byId = new Map(enriched.map((p) => [String(p._id), p]));
     // Lines for deleted products are dropped and reported so the browser can forget them.
-    const removed = lines.filter((l) => !byId.has(l.productId)).map(guestLineId);
-    const items = lines.filter((l) => byId.has(l.productId)).map((l) => ({
-      _id: guestLineId(l), productId: byId.get(l.productId), size: l.size, quantity: l.quantity,
-    }));
+    const removed = [];
+    const items = [];
+    for (const line of lines) {
+      const product = byId.get(line.productId);
+      if (!product) {
+        removed.push(guestLineId(line));
+        continue;
+      }
+      try {
+        const option = await inventory.resolveVariant({
+          productId: line.productId,
+          variantId: line.variantId,
+          size: line.size,
+        });
+        items.push({
+          _id: guestLineId(line),
+          productId: product,
+          size: option.size,
+          quantity: line.quantity,
+          variantId: option._id,
+          selected: line.selected !== false,
+          available: inventory.available(option) >= line.quantity,
+          outOfStock: inventory.available(option) <= 0,
+        });
+      } catch (error) {
+        if (![404, 409].includes(error.statusCode)) throw error;
+        removed.push(guestLineId(line));
+      }
+    }
     const cart = { items, guest: true };
     if (!items.length) return res.status(200).json({ cart, removed, totalMRP: 0, actualTotal: 0, discountedMRP: 0, couponDiscount: 0 });
     try {
@@ -392,33 +535,59 @@ const mergeGuestCart = async (req, res) => {
     if (cart && cart.status === "checkout") {
       return res.status(409).json({ message: "Finish or cancel your pending payment before adding these items" });
     }
-    const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } }).select("size inStock color").lean();
-    const byId = new Map(products.map((p) => [String(p._id), p]));
     const skipped = [];
     const toAdd = [];
     for (const line of lines) {
-      const product = byId.get(line.productId);
-      if (!product || product.inStock === false || !(product.size || []).includes(line.size)) {
+      try {
+        const variant = await inventory.resolveVariant({
+          productId: line.productId,
+          variantId: line.variantId,
+          size: line.size,
+        });
+        const available = inventory.available(variant);
+        if (line.selected !== false && available < line.quantity) {
+          skipped.push(guestLineId(line));
+          continue;
+        }
+        toAdd.push({ ...line, size: variant.size, variantId: variant._id, available, guestId: guestLineId(line) });
+      } catch (error) {
+        if (![404, 409].includes(error.statusCode)) throw error;
         skipped.push(guestLineId(line));
-        continue;
       }
-      let variant = null;
-      if (inventory.variantsEnforced()) {
-        variant = await inventory.resolveVariant({ productId: line.productId, size: line.size, color: product.color });
-      }
-      toAdd.push({ ...line, variantId: variant ? variant._id : undefined });
     }
     if (!cart && toAdd.length) {
       cart = await cartService.addItem({ user: userId, items: [] });
     }
+    let added = 0;
     for (const line of toAdd) {
       const existing = cart.items.find((item) =>
-        String(item.productId && item.productId._id ? item.productId._id : item.productId) === line.productId && item.size === line.size);
-      if (existing) existing.quantity = Math.min(MAX_LINE_QTY, existing.quantity + line.quantity);
-      else cart.items.push({ productId: line.productId, size: line.size, quantity: line.quantity, variantId: line.variantId });
+        String(item.productId && item.productId._id ? item.productId._id : item.productId) === line.productId &&
+          (String(item.variantId) === String(line.variantId) ||
+            (!item.variantId && item.size === line.size)));
+      if (existing) {
+        const quantity = existing.quantity + line.quantity;
+        if (quantity > MAX_LINE_QTY) throw new ApiError(400, "Maximum quantity per size is 10");
+        const selected = existing.selected !== false && line.selected !== false;
+        if (selected && quantity > line.available) {
+          skipped.push(line.guestId);
+          continue;
+        }
+        existing.quantity = quantity;
+        existing.variantId = line.variantId;
+        existing.selected = selected;
+      } else {
+        cart.items.push({
+          productId: line.productId,
+          size: line.size,
+          quantity: line.quantity,
+          variantId: line.variantId,
+          selected: line.selected !== false,
+        });
+      }
+      added += 1;
     }
-    if (cart && toAdd.length) await cart.save();
-    return res.status(200).json({ added: toAdd.length, skipped });
+    if (cart && added) await cart.save();
+    return res.status(200).json({ added, skipped });
   } catch (err) {
     if (err.name === "VersionError") return res.status(409).json({ message: "Your cart changed. Please try again" });
     return sendError(res, err, "Guest cart merge failed:");
@@ -427,6 +596,8 @@ const mergeGuestCart = async (req, res) => {
 
 module.exports = {
   guestCart,
+  updateSelection,
+  bulkAction,
   mergeGuestCart,
   applyCoupon,
   removeCoupon,

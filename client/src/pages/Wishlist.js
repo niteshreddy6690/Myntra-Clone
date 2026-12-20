@@ -5,15 +5,13 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import {
   fetchWishListItems,
   removeWishListItems,
-  removeWishListItemWithOutNotify,
 } from "../redux/features/wishlist/wishlistSlice";
 import LoadingSpinner from "../components/LoadingSpinner/LoadingSpinner";
 import { useSelector, useDispatch } from "react-redux";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { isFulfilled } from "@reduxjs/toolkit";
-import { Link } from "react-router-dom";
-import { request } from "../api/axios";
+import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar/Navbar";
 import LazyComponent from "../components/LazyComponent";
 
@@ -180,6 +178,7 @@ const Wishlist = () => {
   }));
   const [wishlistProducts, setWishlistProducts] = useState([]);
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const imgRef = useRef(null);
   const CallApi = async () => {
     const action = await dispatch(fetchWishListItems());
@@ -207,21 +206,8 @@ const Wishlist = () => {
     //   CallApi();
     // }
   };
-  const handleDeleteWithoutNotify = async (id) => {
-    const action = await dispatch(removeWishListItemWithOutNotify({ id }));
-    if (isFulfilled(action))
-      // setWishlistProducts(action.payload);
-      CallApi();
-  };
-
-  const handelMoveToBag = async (pid, id) => {
-    const cartProduct = await request.post(`carts/`, {
-      productId: pid,
-      size: "M",
-    });
-    if (cartProduct) {
-      handleDeleteWithoutNotify(id);
-    }
+  const handelMoveToBag = (product) => {
+    navigate(`/${product.gender}/${product.brand.replaceAll(" ", "-").toLowerCase()}/${(product.name || product.description).replaceAll(" ", "-").toLowerCase()}/${product._id}/buy`);
   };
 
   useEffect(() => {
@@ -271,15 +257,15 @@ const Wishlist = () => {
                     target="_blank"
                     to={`/${item?.wishlistProduct?.gender.toLowerCase()}/${item?.wishlistProduct?.brand
                       .replaceAll(" ", "-")
-                      .toLowerCase()}/${item?.wishlistProduct?.description
+                      .toLowerCase()}/${(item?.wishlistProduct?.name || item?.wishlistProduct?.description)
                       .replaceAll(" ", "-")
                       .toLowerCase()}/${item?.wishlistProduct?._id}/buy`}
                   >
                     <LazyComponent>
                       <ImageCard
-                        data-src={item?.wishlistProduct?.images[0]?.url}
+                        data-src={item?.wishlistProduct?.displayImage?.url}
                         loading="lazy"
-                        alt={item?.wishlistProduct?.images[0]?.name}
+                        alt={item?.wishlistProduct?.displayImage?.name || item?.wishlistProduct?.name}
                         // style={{ display: "none" }}
                       />
                     </LazyComponent>
@@ -293,22 +279,20 @@ const Wishlist = () => {
                   </Link>
                   <ProductInfo>
                     <ProductTitle>
-                      {`${item.wishlistProduct.brand} ${item.wishlistProduct.description}`}
+                      {`${item.wishlistProduct.brand} ${item.wishlistProduct.name}`}
                     </ProductTitle>
                     <div className="itemdetails-itemPricing">
-                      <span className="itemdetails-boldFont">{`Rs. ${item.wishlistProduct.mrp}`}</span>
-                      <span className="itemdetails-strike">{`Rs.${item.wishlistProduct.price}`}</span>
+                      <span className="itemdetails-boldFont">{`Rs. ${item.wishlistProduct.displayPrice ?? "Unavailable"}`}</span>
+                      <span className="itemdetails-strike">{`Rs.${item.wishlistProduct.displayMrp ?? ""}`}</span>
                       <span className="itemdetails-discountPercent">{`(${item.wishlistProduct.discountPercentage}%OFF)`}</span>
                     </div>
                   </ProductInfo>
                   <ActionDiv>
                     {item.wishlistProduct.inStock ? (
                       <MoveToBag
-                        onClick={() =>
-                          handelMoveToBag(item.wishlistProduct._id, item._id)
-                        }
+                        onClick={() => handelMoveToBag(item.wishlistProduct)}
                       >
-                        Move To Bag
+                        Choose options
                       </MoveToBag>
                     ) : (
                       <ShowSimilar>Show Similar</ShowSimilar>

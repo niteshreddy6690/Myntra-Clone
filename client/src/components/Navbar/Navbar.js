@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import useDebounce from "../useDebounce";
 import {
   NavbarWrapper,
@@ -55,25 +55,25 @@ const NavItem = ({ to, color, name, children }) => {
     setHover(booleanValue);
   };
   return (
-    <>
+    <div
+      onMouseEnter={() => handleMouseHover(true)}
+      onMouseLeave={() => handleMouseHover(false)}
+    >
       <NavbarLink
         to={to}
         color={color}
-        onMouseOver={() => handleMouseHover(true)}
-        onMouseOut={() => handleMouseHover(false)}
         $active={ishover}
       >
         {name}
-        {/* <div className="subcategories">{children}</div> */}
-
-        {ishover ? children : null}
       </NavbarLink>
+      {ishover ? children : null}
       {ishover ? <Overlay /> : null}
-    </>
+    </div>
   );
 };
 
 const Navbar = () => {
+  const navbarRef = useRef(null);
   const [isFocus, setFocus] = useState(false);
   const [hover, setHover] = useState(false);
   const [stdHover, setStdHover] = useState(false);
@@ -86,6 +86,21 @@ const Navbar = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  useLayoutEffect(() => {
+    const navbar = navbarRef.current;
+    const updateHeight = () => {
+      document.body.style.setProperty("--store-navbar-height", `${navbar.getBoundingClientRect().height}px`);
+    };
+    updateHeight();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateHeight);
+    if (observer) observer.observe(navbar);
+    window.addEventListener("resize", updateHeight);
+    return () => {
+      if (observer) observer.disconnect();
+      window.removeEventListener("resize", updateHeight);
+      document.body.style.removeProperty("--store-navbar-height");
+    };
+  }, []);
   const refreshToken = LocalStorageService.getRefreshToken();
   const { currentUser } = useSelector((state) => ({ ...state.user }));
   const cart = useSelector((state) => state.cart.cartItems);
@@ -156,8 +171,10 @@ const Navbar = () => {
   const handleLogout = async () => {
     const action = await dispatch(logOutUser({ refreshToken }));
     if (isFulfilled(action)) {
-      localStorage.clear();
-      dispatch(fetchCartItems());
+      LocalStorageService.finishLogout();
+      window.location.reload();
+    } else {
+      console.error("Could not log out:", action.error.message);
     }
   };
   const handleMobileNav = () => {
@@ -165,7 +182,7 @@ const Navbar = () => {
   };
 
   return (
-    <NavbarWrapper>
+    <NavbarWrapper ref={navbarRef}>
       <MobileNavBarContainer>
         <div
           style={{
@@ -185,7 +202,7 @@ const Navbar = () => {
             <Link to="/">
               {/* <Img
                 src={MyntraLogo}
-                alt="Myntra Logo"
+                alt="Mntra Logo"
                 style={{ width: "34px", height: "26px" }}
               /> */}
             </Link>
@@ -238,7 +255,7 @@ const Navbar = () => {
         <GridItemOne>
           <LogoContainer>
             <NavbarLink to="/">
-              <Img src={MyntraLogo} alt="Myntra Logo" />
+              <Img src={MyntraLogo} alt="Mntra Logo" />
             </NavbarLink>
           </LogoContainer>
           <NavItem to={"/shop/men"} color="#ff3f6c" name="Men">
@@ -256,15 +273,14 @@ const Navbar = () => {
           <NavItem to={"/shop/women"} color="#0db7af" name="Beauty">
             <Beauty />
           </NavItem>
-          <StdNavbarLink
-            to={"/studio"}
-            color={"#ff3f6c"}
-            onMouseOver={() => setStdHover(true)}
-            onMouseOut={() => setStdHover(false)}
-            $active={stdHover}
+          <div
+            onMouseEnter={() => setStdHover(true)}
+            onMouseLeave={() => setStdHover(false)}
           >
-            <span>studio</span>
-            <StdContainer active={stdHover}>
+            <StdNavbarLink to={"/studio"} color={"#ff3f6c"} $active={stdHover}>
+              <span>studio</span>
+            </StdNavbarLink>
+            <StdContainer $active={stdHover}>
               <StdImg
                 src={stdLogo}
                 width={"103.1px"}
@@ -281,14 +297,14 @@ const Navbar = () => {
                 style={{ margin: "27px 16px 0 15px" }}
               />
               <>
-                <a href="/studio" className="desktop-exploreStudioBtn">
+                <Link to="/studio" className="desktop-exploreStudioBtn">
                   <span className="StudioLabel">Explore Studio</span>
                   <IoIosArrowForward style={{ color: "#282c3f" }} />
-                </a>
+                </Link>
               </>
             </StdContainer>
-          </StdNavbarLink>
-          {stdHover ? <Overlay /> : null}
+            {stdHover ? <Overlay /> : null}
+          </div>
           <Span>New</Span>
         </GridItemOne>
         <SearchWrapper>
@@ -387,7 +403,7 @@ const Navbar = () => {
               {currentUser ? (
                 <>
                   <div className="desktop-infoTitle">
-                    Hello {currentUser ? currentUser?.name : " myntra user"}
+                    Hello {currentUser ? currentUser?.name : " mntra user"}
                   </div>
                   <div className="desktop-infoEmail">
                     {currentUser?.phonenumber}
@@ -429,14 +445,14 @@ const Navbar = () => {
                 </a>
                 <a href="/" data-track="coupons" className="desktop-info">
                   <div className="desktop-infoSection">
-                    Myntra Insider
+                    Mntra Insider
                     <span className="desktop-superscriptTag">New</span>
                   </div>
                 </a>
               </div>
               <div className="desktop-getInLinks">
                 <a href="/my/orders" className="desktop-info">
-                  <div className="desktop-infoSection">Myntra Credits</div>
+                  <div className="desktop-infoSection">Mntra Credits</div>
                 </a>
                 <a
                   href="/wishlist"

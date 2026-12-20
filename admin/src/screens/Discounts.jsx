@@ -73,7 +73,7 @@ const useTargets = () => {
   const products = useApi("/products");
   const categories = useApi("/category");
   return {
-    productOptions: useMemo(() => (products.data || []).map((p) => ({ id: p._id, label: `${p.brand} · ${p.description}` })), [products.data]),
+    productOptions: useMemo(() => (products.data || []).map((p) => ({ id: p._id, label: `${p.brand} · ${p.name}` })), [products.data]),
     categoryOptions: useMemo(() => flattenCategories(categories.data), [categories.data]),
   };
 };
