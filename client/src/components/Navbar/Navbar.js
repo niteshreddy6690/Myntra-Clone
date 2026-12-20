@@ -55,21 +55,20 @@ const NavItem = ({ to, color, name, children }) => {
     setHover(booleanValue);
   };
   return (
-    <>
+    <div
+      onMouseEnter={() => handleMouseHover(true)}
+      onMouseLeave={() => handleMouseHover(false)}
+    >
       <NavbarLink
         to={to}
         color={color}
-        onMouseOver={() => handleMouseHover(true)}
-        onMouseOut={() => handleMouseHover(false)}
         $active={ishover}
       >
         {name}
-        {/* <div className="subcategories">{children}</div> */}
-
-        {ishover ? children : null}
       </NavbarLink>
+      {ishover ? children : null}
       {ishover ? <Overlay /> : null}
-    </>
+    </div>
   );
 };
 
@@ -274,15 +273,14 @@ const Navbar = () => {
           <NavItem to={"/shop/women"} color="#0db7af" name="Beauty">
             <Beauty />
           </NavItem>
-          <StdNavbarLink
-            to={"/studio"}
-            color={"#ff3f6c"}
-            onMouseOver={() => setStdHover(true)}
-            onMouseOut={() => setStdHover(false)}
-            $active={stdHover}
+          <div
+            onMouseEnter={() => setStdHover(true)}
+            onMouseLeave={() => setStdHover(false)}
           >
-            <span>studio</span>
-            <StdContainer active={stdHover}>
+            <StdNavbarLink to={"/studio"} color={"#ff3f6c"} $active={stdHover}>
+              <span>studio</span>
+            </StdNavbarLink>
+            <StdContainer $active={stdHover}>
               <StdImg
                 src={stdLogo}
                 width={"103.1px"}
@@ -299,14 +297,14 @@ const Navbar = () => {
                 style={{ margin: "27px 16px 0 15px" }}
               />
               <>
-                <a href="/studio" className="desktop-exploreStudioBtn">
+                <Link to="/studio" className="desktop-exploreStudioBtn">
                   <span className="StudioLabel">Explore Studio</span>
                   <IoIosArrowForward style={{ color: "#282c3f" }} />
-                </a>
+                </Link>
               </>
             </StdContainer>
-          </StdNavbarLink>
-          {stdHover ? <Overlay /> : null}
+            {stdHover ? <Overlay /> : null}
+          </div>
           <Span>New</Span>
         </GridItemOne>
         <SearchWrapper>

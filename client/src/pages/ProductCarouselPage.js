@@ -172,8 +172,8 @@ const SwiperCarousel = styled(Swiper)`
     left: 0;
     text-align: center;
     background-color: #fff;
-    transform: ${({ isHover }) =>
-      isHover ? "translateY(-20px)" : "translateY(20px)"};
+    transform: ${({ $isHover }) =>
+      $isHover ? "translateY(-20px)" : "translateY(20px)"};
     transition: transform 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
   }
 
@@ -361,7 +361,7 @@ const ProductSizeContainer = styled.h4`
   font-size: 14px;
   color: #535665;
   line-height: 1;
-  display: ${({ isHover }) => (isHover ? "block" : "none")};
+  display: ${({ $isHover }) => ($isHover ? "block" : "none")};
   margin-top: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -382,7 +382,7 @@ const ProductHeader3 = styled.h3`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: ${({ isHover }) => (isHover ? "0" : "1")};
+  opacity: ${({ $isHover }) => ($isHover ? "0" : "1")};
 `;
 const ProductHeader4 = styled.h4`
   color: #535766;
@@ -395,7 +395,7 @@ const ProductHeader4 = styled.h4`
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 400;
-  display: ${({ isHover }) => (isHover ? "none" : "block")};
+  display: ${({ $isHover }) => ($isHover ? "none" : "block")};
 `;
 
 const ProductPriceContainer = styled.div`
@@ -503,7 +503,7 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
               }}
               loop={true}
               modules={[Autoplay, Pagination]}
-              isHover={isHover}
+              $isHover={isHover}
             >
               <ImageSliderContainer>
                 {product.inStock === false && <OutOfStockBadge>Out of stock</OutOfStockBadge>}
@@ -561,13 +561,13 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                 </RatingContainer>
               )}
               <ProductMetaInfo>
-                <ProductHeader3 isHover={isHover}>
+                <ProductHeader3 $isHover={isHover}>
                   {product.brand}
                 </ProductHeader3>
-                <ProductHeader4 isHover={isHover}>
+                <ProductHeader4 $isHover={isHover}>
                   {product.name || product.description}
                 </ProductHeader4>
-                <ProductSizeContainer isHover={isHover}>
+                <ProductSizeContainer $isHover={isHover}>
                   Sizes :
                   {product.sizeOptions?.map((size, index) => (
                     <span key={index} style={{ color: `#535665` }}>
@@ -597,11 +597,9 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
           {isHover ? (
             <>
               <WishlistContainer
-                isHover={isHover}
                 className="wishlistContainer"
               >
                 <WishListDivWrapper
-                  isHover={isHover}
                   onClick={() => handelAddToWishlist(product._id)}
                   isWishlist={isWishlist}
                 >

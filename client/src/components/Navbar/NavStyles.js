@@ -290,12 +290,12 @@ export const StdNavbarLink = styled(Link)`
   padding: 0 15px;
   text-decoration: none;
   cursor: pointer;
-  border-bottom: ${({ active }) => (active ? "4px solid" : "4px solid")};
-  border-bottom-color: ${({ active, color }) => (active ? color : "#fff")};
+  border-bottom: 4px solid;
+  border-bottom-color: ${({ $active, color }) => ($active ? color : "#fff")};
 `;
 
 export const StdContainer = styled.div`
-  display: ${({ active }) => (active ? "block" : "none")};
+  display: ${({ $active }) => ($active ? "block" : "none")};
   width: 545px;
   height: 454px;
   background-color: #fff;
