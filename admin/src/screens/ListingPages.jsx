@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { request } from "../utils/api/axios";
+import DeleteDialog from "../ui/DeleteDialog";
 import { DataState, Drawer, EmptyState, Notice, PageHeader, Panel, StatusChip, errorText, useApi } from "../ui/kit";
 import { FormField, PickList, flattenCategories, useZodForm, zText } from "../ui/form";
 
@@ -25,6 +26,8 @@ const ListingPages = () => {
   const productsApi = useApi("/products");
   const [editing, setEditing] = useState(null);
   const [flash, setFlash] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const categories = useMemo(() => flattenCategories(categoriesApi.data), [categoriesApi.data]);
   const brandOptions = useMemo(() => [...new Set((productsApi.data || []).map((p) => p.brand).filter(Boolean))].sort()
     .map((b) => ({ id: b, label: b })), [productsApi.data]);
@@ -32,13 +35,17 @@ const ListingPages = () => {
   const rows = api.data || [];
 
   const remove = async (doc) => {
-    if (!window.confirm(`Delete /${doc.slug}? The URL will fall back to automatic matching.`)) return;
+    setDeleteBusy(true);
     try {
       await request.delete(`/collections/${doc._id}`);
+      setDeleting(null);
       setFlash({ tone: "success", text: `Deleted /${doc.slug}.` });
       api.reload();
     } catch (err) {
+      setDeleting(null);
       setFlash({ tone: "error", text: errorText(err) });
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -73,7 +80,7 @@ const ListingPages = () => {
                     <td>
                       <span className="table-actions">
                         <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing({ doc })}>Edit</button>
-                        <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => remove(doc)}>Delete</button>
+                        <button type="button" className="btn btn-quiet btn-sm danger-text" onClick={() => setDeleting(doc)}>Delete</button>
                       </span>
                     </td>
                   </tr>
@@ -83,6 +90,9 @@ const ListingPages = () => {
           </div>
         </DataState>
       </Panel>
+      {deleting && <DeleteDialog title="Delete listing page"
+        description={`Delete /${deleting.slug}? The URL will fall back to automatic matching.`}
+        busy={deleteBusy} onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />}
       {editing ? (
         <PageEditor doc={editing.doc} categories={categories} brandOptions={brandOptions} onClose={() => setEditing(null)}
           onSaved={(text) => { setEditing(null); setFlash({ tone: "success", text }); api.reload(); }} />

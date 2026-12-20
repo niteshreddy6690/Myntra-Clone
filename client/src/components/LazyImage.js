@@ -6,11 +6,12 @@ const LazyImage = ({ src, alt, blurHashUrl, width, height }) => {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
+    setIsLoaded(false);
     const loadImages = (image) => {
-      image.src = image.dataset.src;
       image.onload = () => {
         setIsLoaded(true);
       };
+      image.src = image.dataset.src;
     };
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -26,7 +27,7 @@ const LazyImage = ({ src, alt, blurHashUrl, width, height }) => {
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [src]);
 
   return (
     <>

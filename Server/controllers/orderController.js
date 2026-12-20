@@ -54,7 +54,7 @@ const listOrderCards = catchAsync(async (req, res) => {
   if (RANGES[req.query.range]) filter.createdAt = { $gte: new Date(Date.now() - RANGES[req.query.range] * 86400000) };
   const orders = await Order.find(filter).sort({ createdAt: -1 })
     .select("items orderStatus fulfillmentStatus paymentStatus createdAt")
-    .populate({ path: "items.productId", select: "brand description images" }).lean();
+    .populate({ path: "items.productId", select: "brand name description" }).lean();
   let cards = await orderView.orderCards(orders);
   if (q) cards = cards.filter((c) => `${c.brand} ${c.name}`.toLowerCase().includes(q));
   res.status(200).json({ total: cards.length, page, limit, cards: cards.slice((page - 1) * limit, page * limit) });

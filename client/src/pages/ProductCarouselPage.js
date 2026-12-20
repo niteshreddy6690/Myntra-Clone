@@ -15,6 +15,8 @@ import LazyComponent from "../components/LazyComponent";
 import LazyImage from "../components/LazyImage";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import { imageWithTransform } from "../utils/imageUrl";
+import OutOfStockBadge from "../components/OutOfStockBadge";
 
 // import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 
@@ -485,7 +487,7 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
             target="_blank"
             to={`/${product.gender.toLowerCase()}/${product.brand
               .replaceAll(" ", "-")
-              .toLowerCase()}/${product.description
+              .toLowerCase()}/${product.name || product.description
               .replaceAll(" ", "-")
               .toLowerCase()}/${product._id}/buy`}
           >
@@ -504,8 +506,9 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
               isHover={isHover}
             >
               <ImageSliderContainer>
+                {product.inStock === false && <OutOfStockBadge>Out of stock</OutOfStockBadge>}
                 <ProductSliderContainer>
-                  {product.images.map((image, i) => (
+                  {(product.displayImages || []).map((image, i) => (
                     <SwiperSlide key={i}>
                       {/* <LazyComponent key={`${image.name}-${i}`}>
                       <Image
@@ -518,13 +521,13 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                       />
                     </LazyComponent> */}
                       <LazyImage
-                        src={`${image.url}&tr=q-80`}
+                        src={imageWithTransform(image.url, "q-80")}
                         alt={image?.name}
                         height="100%"
                         width="100%"
                         loading="lazy"
                         key={`${image?.name}-${i}`}
-                        placeholderSrc={`${image?.url}&tr=w-50,h-50,bl-20,q-50:w-250,h-320`}
+                        placeholderSrc={imageWithTransform(image?.url, "w-50,h-50,bl-20,q-50:w-250,h-320")}
                         blurHashUrl={image?.blurHashUrl}
                       />
                     </SwiperSlide>
@@ -562,11 +565,11 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                   {product.brand}
                 </ProductHeader3>
                 <ProductHeader4 isHover={isHover}>
-                  {product.description}
+                  {product.name || product.description}
                 </ProductHeader4>
                 <ProductSizeContainer isHover={isHover}>
-                  Size :
-                  {product.size?.map((size, index) => (
+                  Sizes :
+                  {product.sizeOptions?.map((size, index) => (
                     <span key={index} style={{ color: `#535665` }}>
                       {(index ? ", " : "") + ` ${size}`}
                     </span>
@@ -575,12 +578,12 @@ const ProductCarousel = ({ product, open, handelClick, wishlistProducts }) => {
                 <ProductPriceContainer>
                   <span>
                     <ProductDiscountedPrice>
-                      {`Rs. ${product.mrp}`}
+                      {`Rs. ${product.displayPrice}`}
                     </ProductDiscountedPrice>
                   </span>
                   {product.discountPercentage > 0 ? (
                     <>
-                      <ProductOriginalPrice>{`Rs.${product.price}`}</ProductOriginalPrice>
+                      <ProductOriginalPrice>{`Rs.${product.displayMrp}`}</ProductOriginalPrice>
                       <ProductDiscountPercentage>
                         {`(${product.discountPercentage}%OFF)`}
                       </ProductDiscountPercentage>

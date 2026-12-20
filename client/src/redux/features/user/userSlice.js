@@ -31,12 +31,8 @@ export const fetchUserById = createAsyncThunk(
 export const logOutUser = createAsyncThunk(
   "user/logOutUser",
   async ({ refreshToken }) => {
-    try {
-      const response = await api.logOutUser({ refreshToken });
-      return response.data;
-    } catch (error) {
-      
-    }
+    const response = await api.logOutUser({ refreshToken });
+    return response.data;
   }
 );
 

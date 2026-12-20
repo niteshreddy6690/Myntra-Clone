@@ -16,7 +16,6 @@ export const NavbarWrapper = styled.div`
   box-sizing: border-box;
   font-family: Assistant;
   width: 100%;
-  height: 80px;
   display: block;
   color: #000;
   position: fixed;
@@ -60,7 +59,7 @@ export const MobileNavBarContainer = styled.div`
 `;
 export const NavContainer = styled.div`
   box-sizing: border-box;
-  height: inherit;
+  height: 80px;
   display: none;
   grid-gap: 10px;
   margin-left: 1.8rem;

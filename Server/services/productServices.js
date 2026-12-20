@@ -1,4 +1,5 @@
 const Product = require("../models/Product");
+const ProductVariant = require("../models/ProductVariant");
 const mongoose = require("mongoose");
 //Get Product Id
 const getProductId = async (id) => {
@@ -11,7 +12,7 @@ const updateProductById = async (id, bodyData) => {
     {
       $set: bodyData,
     },
-    { new: true }
+    { new: true, runValidators: true }
   );
 };
 
@@ -29,12 +30,17 @@ const getSimilarProduct = async (id) => {
     brand: product.brand,
   }).populate("categories");
 
-  const SimilarColorProduct = await Product.find({
-    _id: { $ne: product.id },
-    gender: product.gender,
-    color: product.color,
-    categories: product.categories._id,
+  const colors = await ProductVariant.distinct("color", { productId: product._id, isActive: true });
+  const similarColorIds = await ProductVariant.distinct("productId", {
+    color: { $in: colors },
+    isActive: true,
+    productId: { $ne: product._id },
   });
+  const SimilarColorProduct = await Product.find({
+    _id: { $in: similarColorIds },
+    gender: product.gender,
+    categories: product.categories._id,
+  }).populate("categories");
 
   const SimilarCategoryProducts = await Product.find({
     _id: { $ne: product.id },

@@ -5,7 +5,7 @@ const stockMovementSchema = new mongoose.Schema(
   {
     variantId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ProductVariant",
+      ref: "ProductSize",
       required: true,
       index: true,
     },

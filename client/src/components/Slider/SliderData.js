@@ -23,17 +23,17 @@ export const menSlider = [
     img: `${menSlider1}`,
   },
   {
-    id: 1,
+    id: 2,
     to: "/men",
     img: `${menSlider2}`,
   },
   {
-    id: 1,
+    id: 3,
     to: "/men-tshirts?brand=Puma",
     img: `${menSlider3}`,
   },
   {
-    id: 1,
+    id: 4,
     to: "/men-tshirts?brand=HRX+by+Hrithik+Roshan",
     img: `${menSlider4}`,
   },

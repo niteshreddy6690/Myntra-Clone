@@ -25,7 +25,7 @@ const Footer = () => {
                 <li>Home & Living</li>
                 <li>Beauty</li>
                 <li>Gift Cards</li>
-                <li>Myntra Insider</li>
+                <li>Mntra Insider</li>
               </ul>
             </div>
 
@@ -51,7 +51,7 @@ const Footer = () => {
 
             <div className="col-span-4">
               <h1 className="text-sm font-semibold col-span-2">
-                EXPERIENCE MYNTRA APP ON MOBILE
+                EXPERIENCE MNTRA APP ON MOBILE
               </h1>
               <div className="grid grid-cols-2 gap-4 pt-6 w-[70%]">
                 <img src={g1} alt="" />
@@ -84,7 +84,7 @@ const Footer = () => {
                 <div className="col-span-5">
                   <span className="font-semibold">100% ORIGINAL</span> guarantee{" "}
                   <br />
-                  for all products at myntra.com
+                  for all products in the store
                 </div>
               </div>
               <br />
@@ -114,7 +114,7 @@ const Footer = () => {
               | Earrings | Fastrack Watches | Kurtis | Nike | Smart Watches |
               Titan Watches | Designer Blouse | Gowns | Rings | Cricket Shoes |
               Forever 21 | Eye Makeup | Photo Frames | Punjabi Suits | Bikini |
-              Myntra Fashion Show | Lipstick | Saree | Watches | Dresses |
+              Mntra Fashion Show | Lipstick | Saree | Watches | Dresses |
               Lehenga | Nike Shoes | Goggles | Bras | Suit | Chinos | Shoes |
               Adidas Shoes | Woodland Shoes | Jewellery | Designers Sarees
             </h1>
@@ -122,7 +122,7 @@ const Footer = () => {
           <div className="relative w-10/12 mx-auto text-slate-600">
             <span className="absolute right-0">
               {" "}
-              © 2022 www.myntra.com. All rights reserved.
+              Mntra Clone
             </span>
           </div>
         </Fragment>
@@ -142,7 +142,7 @@ const Footer = () => {
 
             <div className="mt-4">
               <h1 className="text-base font-semibold ">
-                EXPERIENCE MYNTRA APP ON MOBILE
+                EXPERIENCE MNTRA APP ON MOBILE
               </h1>
               <div className="grid grid-cols-2 gap-4 pt-2 w-[80%]">
                 <img src={g1} alt="" />
@@ -189,7 +189,7 @@ const Footer = () => {
             <div className="flex mx-auto text-slate-400 mt-4 mb-20">
               <div className=" text-xs float-left">
                 {" "}
-                © 2022 www.myntra.com All rights reserved
+                Mntra Clone
               </div>
             </div>
           </div>

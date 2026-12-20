@@ -8,6 +8,8 @@
     "test": "node --test tests/*.test.js",
     "check:payments": "node scripts/checkPayments.js",
     "migrate:variants": "node scripts/migrateVariants.js",
+    "migrate:catalog": "node scripts/migrateCatalog.js",
+    "stock:random": "node scripts/addRandomStock.js",
     "build": "react-scripts build"
   },
   "keywords": [],

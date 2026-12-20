@@ -129,7 +129,7 @@ const AccountLink = () => {
             <Image src={Banner} />
             <h2 className="heading">Already have an Account?</h2>
             <p className="notifymessage">
-              Your mobile number can be used on one Myntra Account only
+              Your mobile number can be used on one Mntra Account only
             </p>
 
             <div className="alSeperator">

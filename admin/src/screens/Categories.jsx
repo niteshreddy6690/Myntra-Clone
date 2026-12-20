@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 import { request } from "../utils/api/axios";
+import DeleteDialog from "../ui/DeleteDialog";
 import { DataState, EmptyState, Notice, PageHeader, Panel, errorText, useApi } from "../ui/kit";
 import { FormField, PickList, flattenCategories, useZodForm, zText } from "../ui/form";
 
@@ -76,6 +77,7 @@ const Categories = () => {
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [slugEdited, setSlugEdited] = useState(false);
   const form = useZodForm(schema, { parentId: "", name: "", namepath: "" });
 
@@ -132,14 +134,15 @@ const Categories = () => {
   });
 
   const remove = async (node) => {
-    if (!window.confirm(`Delete the "${node.name}" category?`)) return;
     setBusyId(node._id);
     try {
       await request.delete(`/category/${node._id}`);
+      setDeleting(null);
       setMessage({ tone: "success", text: `Deleted "${node.name}".` });
       if (form.values.parentId === node._id) setParent("");
       api.reload();
     } catch (err) {
+      setDeleting(null);
       setMessage({ tone: "error", text: errorText(err) });
     } finally {
       setBusyId(null);
@@ -168,7 +171,7 @@ const Categories = () => {
             <ul className="tree tree-root">
               {(api.data || []).map((node) => (
                 <TreeRow key={node._id} node={node} depth={0} counts={counts} open={open} toggle={toggle}
-                  onAddChild={addChild} onDelete={remove} busyId={busyId} />
+                  onAddChild={addChild} onDelete={setDeleting} busyId={busyId} />
               ))}
             </ul>
           </DataState>
@@ -194,6 +197,8 @@ const Categories = () => {
           </Panel>
           <p className="hint">Categories with products or sub-categories can't be deleted. Move the products first.</p>
         </div>
+        {deleting && <DeleteDialog title="Delete category" description={`Delete the "${deleting.name}" category?`}
+          busy={Boolean(busyId)} onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />}
       </div>
     </>
   );

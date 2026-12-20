@@ -825,7 +825,7 @@ const Home = () => {
           ))}
         </DealOfTheDayContainer>
         <BestOfMyntraHeaderContainer>
-          <HeaderText>BEST OF MYNTRA EXCLUSIVE BRANDS</HeaderText>
+          <HeaderText>BEST OF MNTRA EXCLUSIVE BRANDS</HeaderText>
         </BestOfMyntraHeaderContainer>
         <BestOfMyntraContainer>
           <BestOfMyntraRowBasedContainer>

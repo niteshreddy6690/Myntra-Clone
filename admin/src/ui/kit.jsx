@@ -53,8 +53,7 @@ export const signOut = async () => {
   try {
     if (refreshToken) await request.post("/auth/logout", { refreshToken });
   } finally {
-    LocalStorageService.clearToken();
-    window.localStorage.removeItem("adminName");
+    LocalStorageService.finishLogout();
   }
 };
 

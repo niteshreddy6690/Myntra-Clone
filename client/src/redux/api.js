@@ -1,6 +1,7 @@
 import { request } from "../api/axios";
 import {
-  addGuestItem, clearGuestCart, forgetGuestLines, isSignedIn, readGuestCart, removeGuestItem, updateGuestItem,
+  addGuestItem, clearGuestCart, forgetGuestLines, isSignedIn, readGuestCart, removeGuestItem, removeGuestItems,
+  setGuestSelection, updateGuestItem,
 } from "../utils/guestCart";
 
 
@@ -11,19 +12,37 @@ export const getCartItems = async () => {
   forgetGuestLines(response?.data?.removed);
   return response;
 };
+export const updateCartSelection = async (itemIds, selected) => {
+  if (isSignedIn()) return request.post("/carts/selection", { itemIds, selected });
+  setGuestSelection(itemIds, selected);
+};
+export const performCartAction = async (itemIds, action) => {
+  if (isSignedIn()) return request.post("/carts/actions", { itemIds, action });
+  if (action !== "remove") throw new Error("Log in to move items to your wishlist.");
+  removeGuestItems(itemIds);
+};
 export const removeCartItem = async (productId) => {
   if (isSignedIn()) return request.post("/carts/delete", { productId });
   removeGuestItem(productId);
   return { data: { guest: true } };
 };
-export const addItemToCart = async ({ productId, size }) => {
-  if (isSignedIn()) return request.post("/carts", { productId, size });
-  addGuestItem(productId, size);
+export const addItemToCart = async ({ productId, size, variantId }) => {
+  if (isSignedIn()) return request.post("/carts", { productId, size, variantId });
+  const existing = readGuestCart().find((item) =>
+    item.productId === productId && item.size === size && item.variantId === variantId);
+  const quantity = Math.min(10, (existing?.quantity || 0) + 1);
+  const response = await request.post("/carts/guest", { items: [{ productId, size, variantId, quantity }] });
+  const [candidate] = response.data?.cart?.items || [];
+  if (response.data?.removed?.length || candidate?.available === false) {
+    throw new Error("This size is out of stock.");
+  }
+  if (candidate?.available !== true) throw new Error("Unable to validate stock. Please try again.");
+  addGuestItem(productId, size, variantId);
   return { data: { guest: true } };
 };
-export const updateSizeAndQuantity = async ({ productId, selectedSize, productGId, productQnt }) => {
-  if (isSignedIn()) return request.post("/carts/update", { productId, selectedSize, productGId, productQnt });
-  updateGuestItem(productGId, { size: selectedSize, quantity: productQnt });
+export const updateSizeAndQuantity = async ({ productId, selectedSize, selectedVariantId, productGId, productQnt }) => {
+  if (isSignedIn()) return request.post("/carts/update", { productId, selectedSize, selectedVariantId, productGId, productQnt });
+  updateGuestItem(productGId, { size: selectedSize, variantId: selectedVariantId, quantity: productQnt });
   return { data: { guest: true } };
 };
 // Moves the browser bag into the account after sign-in. Items stay local if the merge fails.

@@ -11,12 +11,12 @@ const initialState = {
   message: "",
 };
 
-export const fetchCartItems = createAsyncThunk("cart/getCart", async () => {
+export const fetchCartItems = createAsyncThunk("cart/getCart", async (_, { rejectWithValue }) => {
   try {
     const response = await api.getCartItems();
     return response?.data;
   } catch (error) {
-    console.error(error);
+    return rejectWithValue(error.response?.data?.message || error.message || "Unable to load your bag");
   }
   // return axios
   //   .get("http://localhost:8080/api/carts")
@@ -60,9 +60,9 @@ export const removeCartItem = createAsyncThunk(
 
 export const addItemToBag = createAsyncThunk(
   "cart/addToCart",
-  async ({ productId, size, toast }, { dispatch, rejectWithValue }) => {
+  async ({ productId, size, variantId, toast }, { dispatch, rejectWithValue }) => {
     try {
-      const response = await api.addItemToCart({ productId, size });
+      const response = await api.addItemToCart({ productId, size, variantId });
 
       if (response)
         toast("Added to bag", {
@@ -74,20 +74,13 @@ export const addItemToBag = createAsyncThunk(
           draggable: true,
           progress: undefined,
           theme: "colored",
-          icon: response?.data?.productDetails?.images?.[0]?.url ? () => (
-            <img
-              src={response.data.productDetails.images[0].url}
-              alt=""
-              style={{ height: "30px", width: "30px", objectFit: "contain" }}
-            />
-          ) : undefined,
         });
       if (response?.data) {
         dispatch(fetchCartItems());
       }
       return response?.data;
     } catch (error) {
-      const message = error.response?.data?.message || "Unable to add item to your cart";
+      const message = error.response?.data?.message || error.message || "Unable to add item to your cart";
       toast(message, { type: "error" });
       return rejectWithValue(message);
     }
@@ -96,11 +89,12 @@ export const addItemToBag = createAsyncThunk(
 
 export const updateSizeAndQuantityOfProductInBag = createAsyncThunk(
   "carts/update",
-  async ({ productId, selectedSize, productGId, productQnt }, { rejectWithValue }) => {
+  async ({ productId, selectedSize, selectedVariantId, productGId, productQnt }, { rejectWithValue }) => {
     try {
       await api.updateSizeAndQuantity({
         productId,
         selectedSize,
+        selectedVariantId,
         productGId,
         productQnt,
       });
@@ -127,7 +121,7 @@ const cartSlice = createSlice({
       state.isLoading = false;
       state.cartItems = [];
       state.isError = true;
-      state.message = action.error.message;
+      state.message = action.payload || action.error.message;
     });
 
     builder.addCase(removeCartItem.pending, (state) => {

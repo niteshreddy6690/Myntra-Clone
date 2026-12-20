@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 
 import {
   SizeOverlayWrapper,
@@ -14,28 +14,25 @@ import {
   SelectSizeButtonWrapper,
   SubmitSizeButton,
 } from "./CartOverlay.styles";
-const PreDefinedSize = ["S", "L", "M", "XL", "XXL"];
 const SizeComponent = ({
-  size,
-  activeSizes,
+  option,
   selectedSize,
-  handelSelectSize,
   handelSelectedSize,
 }) => {
-  if (activeSizes?.includes(size)) {
+  if (option.available) {
     return (
       <SelectSizeButtonContainer>
         <SelectSizeButtonContainer1>
-          {selectedSize === size ? (
+          {selectedSize === option.size ? (
             <SizeButton
-              onClick={() => handelSelectedSize(size)}
-              selectedSize={selectedSize}
+              onClick={() => handelSelectedSize(option)}
+              selectedSize={option.size}
             >
-              <SizeButtonText>{size}</SizeButtonText>
+              <SizeButtonText>{option.size}</SizeButtonText>
             </SizeButton>
           ) : (
-            <SizeButton onClick={() => handelSelectedSize(size)}>
-              <SizeButtonText>{size}</SizeButtonText>
+            <SizeButton onClick={() => handelSelectedSize(option)}>
+              <SizeButtonText>{option.size}</SizeButtonText>
             </SizeButton>
           )}
         </SelectSizeButtonContainer1>
@@ -45,8 +42,8 @@ const SizeComponent = ({
     return (
       <SelectSizeButtonContainer>
         <SelectSizeButtonContainer1>
-          <SizeButton NoSize={true}>
-            <SizeButtonText>{size}</SizeButtonText>
+          <SizeButton NoSize={true} disabled>
+            <SizeButtonText>{option.size}</SizeButtonText>
             <NoSizeSpan></NoSizeSpan>
           </SizeButton>
         </SelectSizeButtonContainer1>
@@ -63,13 +60,21 @@ const CartOverlay = ({
   handelUpdateSizeAndQuantity,
 }) => {
   const [selectedSize, setSelectedSize] = useState(null);
-  const handelSelectedSize = (size) => {
-    setSelectedSize(size);
+  const [selectedOption, setSelectedOption] = useState(null);
+  const currentVariant = useMemo(() => product?.productId?.variants?.find((variant) =>
+    variant.sizes.some((option) => String(option._id) === String(product?.variantId))
+  ), [product]);
+  const sizeOptions = currentVariant?.sizes || [];
+  const handelSelectedSize = (option) => {
+    setSelectedSize(option.size);
+    setSelectedOption(option);
   };
 
   useEffect(() => {
     setSelectedSize(product?.size);
-  }, []);
+    const option = currentVariant?.sizes.find((entry) => entry.size === product?.size);
+    setSelectedOption(option || null);
+  }, [product, currentVariant]);
 
 
   return (
@@ -82,29 +87,30 @@ const CartOverlay = ({
             <div className="dialogs-base-productRow">
               <div className="dialogs-base-productImage">
                 <SizeAndQuantityImage
-                  src={product?.productId?.images[0]?.url}
-                  alt={product?.productId?.images[0]?.name}
+                  src={currentVariant?.images?.[0]?.url || product?.productId?.displayImage?.url}
+                  alt={currentVariant?.images?.[0]?.name || product?.productId?.name}
                 />
               </div>
               <div className="dialogs-base-productDetails">
                 <div>{product?.productId?.brand}</div>
                 <div className="dialogs-base-productName">
-                  {product?.productId?.description}
+                  {product?.productId?.name}
                 </div>
                 <div className="dialogs-base-price">
                   <span className="original-price">
                     {`₹${Math.round(
-                      (product?.productId?.price -
-                        product?.productId?.price *
-                          (product?.productId?.discountPercentage / 100)) *
-                        product?.quantity
+                      (selectedOption?.sellingPriceMinor || 0) * product?.quantity / 100
                     )}`}
                   </span>
                   <span
                     className="
                                 strick-original-price"
-                  >{`₹${product?.productId?.price}`}</span>
-                  <span className="discount-percentage">{`${product?.productId?.discountPercentage}% OFF`}</span>
+                  >{`₹${Math.round((selectedOption?.mrpMinor || 0) / 100)}`}</span>
+                  <span className="discount-percentage">
+                    {selectedOption?.mrpMinor
+                      ? `${Math.round((1 - selectedOption.sellingPriceMinor / selectedOption.mrpMinor) * 100)}% OFF`
+                      : ""}
+                  </span>
                 </div>
               </div>
             </div>
@@ -114,13 +120,11 @@ const CartOverlay = ({
           </div>
           {isSetSize ? (
             <SelectSizeButtonWrapper>
-              {PreDefinedSize?.map((size, i) => (
+              {sizeOptions.map((option) => (
                 <SizeComponent
-                  key={i}
-                  size={size}
-                  activeSizes={product?.productId?.size}
+                  key={option._id}
+                  option={option}
                   selectedSize={selectedSize}
-                  handelSelectSize={handelSetSize}
                   handelSelectedSize={handelSelectedSize}
                 />
               ))}
@@ -132,7 +136,8 @@ const CartOverlay = ({
                 product?.productId?._id,
                 selectedSize,
                 product?._id,
-                null
+                null,
+                selectedOption?._id
               );
               handelSetSize();
             }}

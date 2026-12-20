@@ -23,6 +23,8 @@ import ClearIcon from "@mui/icons-material/Clear";
 import { request } from "../../api/axios";
 import LoadingSpinner from "../LoadingSpinner/LoadingSpinner";
 import LazyImage from "../LazyImage";
+import { imageWithTransform } from "../../utils/imageUrl";
+import OutOfStockBadge from "../OutOfStockBadge";
 
 const Similar = ({ open, similarProduct, handelClick }) => {
   const [similarUniqueProducts, setSimilarUniqueProducts] = useState();
@@ -83,37 +85,34 @@ const Similar = ({ open, similarProduct, handelClick }) => {
                         <NavLink
                           to={`/${product.gender.toLowerCase()}/${product.brand
                             .replaceAll(" ", "-")
-                            .toLowerCase()}/${product.description
+                            .toLowerCase()}/${product.name || product.description
                             .replaceAll(" ", "-")
                             .toLowerCase()}/${product._id}/buy`}
                         >
                           <div className="image-Container">
+                            {product.inStock === false && <OutOfStockBadge>Out of stock</OutOfStockBadge>}
                             {/* <Image src={product.images[0]?.url} /> */}
                             <LazyImage
-                              key={`${product.images[0]?.name}-${i}`}
-                              src={`${product.images[0]?.url}&tr=q-70`}
-                              alt={product.images[0]?.name}
+                              key={`${product.displayImages?.[0]?.name || product._id}-${i}`}
+                              src={imageWithTransform(product.displayImages?.[0]?.url, "q-70")}
+                              alt={product.displayImages?.[0]?.name || product.name}
                               width="100%"
                               height="100%"
                               loading="lazy"
-                              placeholderSrc={`${product.images[0]?.url}&tr=w-50,h-50,bl-20,q-50:w-250,h-320`}
-                              blurHashUrl={product.images[0]?.blurHashUrl}
+                              placeholderSrc={imageWithTransform(product.displayImages?.[0]?.url, "w-50,h-50,bl-20,q-50:w-250,h-320")}
+                              blurHashUrl={product.displayImages?.[0]?.blurHashUrl}
                             />
                           </div>
                           <ProductMetaInfo>
                             <ProductHeader3>{product.brand}</ProductHeader3>
-                            <ProductHeader4>{product.Desc}</ProductHeader4>
+                            <ProductHeader4>{product.name}</ProductHeader4>
                             <ProductPriceContainer>
                               <span>
                                 <ProductDiscountedPrice>
-                                  {`Rs. ${Math.floor(
-                                    product.price -
-                                      product.price *
-                                        (product.discountPercentage / 100)
-                                  )}`}
+                                  {`Rs. ${product.displayPrice}`}
                                 </ProductDiscountedPrice>
                                 <ProductOriginalPrice>
-                                  {product.price}
+                                  {product.displayMrp}
                                 </ProductOriginalPrice>
                               </span>
                               <ProductDiscountPercentage>

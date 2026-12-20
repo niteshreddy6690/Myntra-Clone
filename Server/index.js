@@ -95,6 +95,7 @@ const startServer = async () => {
     await Promise.all([
       require("./models/Order").init(),
       require("./models/ProductVariant").init(),
+      require("./models/ProductSize").init(),
       require("./models/StockMovement").init(),
       require("./models/Coupon").init(),
       require("./models/CouponUsage").init(),

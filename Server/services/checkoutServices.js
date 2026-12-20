@@ -5,7 +5,6 @@ const Cart = require("../models/Cart");
 const Address = require("../models/Address");
 const Order = require("../models/Order");
 const ApiError = require("../utils/ApiError");
-const ProductVariant = require("../models/ProductVariant");
 const inventory = require("./inventoryServices");
 const pricing = require("./pricingServices");
 const couponService = require("./couponServices");
@@ -37,58 +36,35 @@ const expiresAt = (order) =>
     ? new Date(order.checkoutExpiresAt)
     : new Date(new Date(order.createdAt).getTime() + checkoutExpiryMs());
 
-// Prices one cart line from the product itself (products without variants).
-const quoteLegacyLine = (item) => {
+// Prices one cart line from its size entry and color variant.
+const quoteVariantLine = (item, sizeEntry) => {
   const product = item.productId;
-  if (!product || !product.inStock) {
+  if (!product) {
     throw new ApiError(409, "A product in your cart is unavailable");
   }
   if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) {
     throw new ApiError(400, "Invalid cart quantity");
   }
-  if (typeof item.size !== "string" || !Array.isArray(product.size) ||
-      !product.size.includes(item.size)) {
-    throw new ApiError(409, "A selected size is unavailable");
+  if (!sizeEntry || !sizeEntry.isActive || !sizeEntry.variantId || !sizeEntry.variantId.isActive) {
+    throw new ApiError(409, "A selected option is unavailable");
   }
-  const discount = product.discountPercentage === undefined
-    ? 0
-    : product.discountPercentage;
-  if (!Number.isFinite(product.price) || product.price <= 0 ||
-      !Number.isFinite(discount) || discount < 0 || discount > 100) {
-    throw new ApiError(409, "A product has invalid pricing");
-  }
-  return {
-    originalPriceMinor: Math.round(product.price * 100),
-    // Preserve the current catalog's whole-rupee discounted-price rule.
-    sellingPriceMinor: Math.trunc(product.price - product.price * (discount / 100)) * 100,
-    line: { productId: product._id, selectedSize: item.size, purchasedQty: item.quantity },
-  };
-};
-
-// Prices one cart line from its variant and checks availability for the quantity.
-const quoteVariantLine = (item, variant) => {
-  const product = item.productId;
-  if (!product || product.inStock === false) {
-    throw new ApiError(409, "A product in your cart is unavailable");
-  }
-  if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) {
-    throw new ApiError(400, "Invalid cart quantity");
-  }
-  if (!variant || !variant.isActive) throw new ApiError(409, "A selected option is unavailable");
-  if (inventory.available(variant) < item.quantity) {
+  if (inventory.available(sizeEntry) < item.quantity) {
     throw new ApiError(409, "An item in your bag is out of stock");
   }
+  const colorVariant = sizeEntry.variantId;
+  const image = colorVariant.images && colorVariant.images[0];
   return {
-    originalPriceMinor: variant.mrpMinor,
-    sellingPriceMinor: variant.sellingPriceMinor,
+    originalPriceMinor: sizeEntry.mrpMinor,
+    sellingPriceMinor: sizeEntry.sellingPriceMinor,
     line: {
       productId: product._id,
-      variantId: variant._id,
-      sku: variant.sku,
-      color: variant.color,
+      variantId: sizeEntry._id,
+      sku: sizeEntry.sku,
+      color: colorVariant.color,
+      image: image ? image.url : undefined,
       brand: product.brand,
-      description: product.description,
-      selectedSize: variant.size,
+      description: product.name,
+      selectedSize: sizeEntry.size,
       purchasedQty: item.quantity,
     },
   };
@@ -197,49 +173,22 @@ const discountsFor = async (cart, priced, { userId, now, strictCoupon }) => {
   };
 };
 
-const quoteCart = (cart) => {
-  if (!cart || !cart.items.length) throw new ApiError(400, "Your cart is empty");
-  return totalQuote(cart.items.map(quoteLegacyLine));
-};
-
-// Prices a cart: variants (when enforced), live promotions and the cart's coupon.
+// Prices a cart using the selected size entries, live promotions and its coupon.
 const buildQuote = async (cart, { userId, now = new Date(), strictCoupon = false } = {}) => {
   if (!cart || !cart.items.length) throw new ApiError(400, "Your cart is empty");
-  let priced;
-  let variants = [];
-  if (!inventory.variantsEnforced()) {
-    priced = cart.items.map(quoteLegacyLine);
-  } else {
-    const productIds = cart.items.filter((item) => item.productId).map((item) => item.productId._id);
-    variants = await ProductVariant.find({ productId: { $in: productIds } });
-    const byProduct = new Map();
-    for (const variant of variants) {
-      const key = String(variant.productId);
-      byProduct.set(key, [...(byProduct.get(key) || []), variant]);
-    }
-    priced = cart.items.map((item) => {
-      const product = item.productId;
-      const options = product ? byProduct.get(String(product._id)) : undefined;
-      if (!options) return quoteLegacyLine(item);
-      let variant;
-      if (item.variantId) {
-        variant = options.find((option) => String(option._id) === String(item.variantId));
-      } else {
-        // Carts created before variants existed: match by size, which must be unambiguous.
-        const matches = options.filter((option) => option.isActive &&
-          option.size === String(item.size).trim().toUpperCase());
-        variant = matches.length === 1 ? matches[0] : undefined;
-      }
-      return quoteVariantLine(item, variant);
-    });
-  }
+  const entries = await Promise.all(cart.items.map((item) => inventory.resolveVariant({
+    productId: item.productId && (item.productId._id || item.productId),
+    variantId: item.variantId,
+    size: item.size,
+  })));
+  const priced = cart.items.map((item, index) => quoteVariantLine(item, entries[index]));
   const { adjustments, coupon } = await discountsFor(cart, priced, { userId, now, strictCoupon });
   const quote = totalQuote(priced, adjustments);
-  // Totals per variant also catch the same variant appearing on several cart lines.
+  // Totals per size entry also catch duplicate cart lines before stock is reserved.
   const reservations = inventory.linesFromItems(quote.items);
   for (const { variantId, quantity } of reservations) {
-    const variant = variants.find((option) => String(option._id) === variantId);
-    if (inventory.available(variant) < quantity) {
+    const entry = entries.find((option) => String(option._id) === variantId);
+    if (!entry || inventory.available(entry) < quantity) {
       throw new ApiError(409, "An item in your bag is out of stock");
     }
   }
@@ -331,6 +280,22 @@ const completePayment = async (order, paymentId, gateway = getGateway()) => {
         { new: true, session }
       );
       if (!cart) throw new ApiError(409, "Checkout cart is not available");
+      if (current.checkoutItemIds) {
+        const purchased = new Set(current.checkoutItemIds.map(String));
+        const remaining = cart.items.filter((item) => !purchased.has(String(item._id)));
+        if (remaining.length) {
+          await Cart.create([{
+            user: current.user,
+            items: remaining.map((item) => ({
+              productId: item.productId,
+              variantId: item.variantId,
+              size: item.size,
+              quantity: item.quantity,
+              selected: item.selected,
+            })),
+          }], { session });
+        }
+      }
       await inventory.commitStock(inventory.linesFromItems(current.items), current._id, session);
       if (current.couponId && current.couponStatus === "claimed") current.couponStatus = "redeemed";
       current.paymentId = paymentId;
@@ -600,7 +565,9 @@ const createCheckout = async (userId, addressId, gateway = getGateway(), retried
   const addresses = await Address.findOne({ userId, "address._id": addressId });
   const address = addresses && addresses.address.id(addressId);
   if (!address) throw new ApiError(404, "Delivery address not found");
-  const quote = await buildQuote(cart, { userId, strictCoupon: true });
+  const selectedItems = cart.items.filter((item) => item.selected !== false);
+  if (!selectedItems.length) throw new ApiError(400, "Select an item to continue");
+  const quote = await buildQuote({ items: selectedItems, couponCode: cart.couponCode }, { userId, strictCoupon: true });
   const coupon = quote.coupon && quote.coupon.applied ? quote.coupon : null;
   const checkoutId = new mongoose.Types.ObjectId();
   const providerOrder = await gateway.orders.create({
@@ -628,6 +595,7 @@ const createCheckout = async (userId, addressId, gateway = getGateway(), retried
         _id: checkoutId,
         user: userId,
         checkoutCartId: cart._id,
+        checkoutItemIds: selectedItems.map((item) => item._id),
         addressId,
         addressSnapshot: address.toObject(),
         items: quote.items,
@@ -688,7 +656,7 @@ const handleWebhook = async (body, signature, gateway = getGateway()) => {
   await settleCapturedPayment(order, payment.id, gateway);
 };
 
-module.exports = { createCheckout, verifyCheckout, handleWebhook, quoteCart, buildQuote,
+module.exports = { createCheckout, verifyCheckout, handleWebhook, buildQuote,
   priceSummary, orderPriceSummary,
   verifySignature, completePayment, cancelCheckout, refundLatePayment,
   reconcileOrder, runCheckoutRecovery, startCheckoutRecoveryWorker };
